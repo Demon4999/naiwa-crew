@@ -1,0 +1,61 @@
+{
+  "name": "dsh-agent-kit",
+  "version": "0.1.0",
+  "description": "与 OpenAI/DeepSeek 接口兼容的编码智能体核心包：系统提示、函数式工具定义、可运行的智能体循环。",
+  "kind": "agent-core",
+  "license": "MIT",
+  "homepage": "",
+  "entry": {
+    "module": "dsh_agent_kit.cli",
+    "callable": "main"
+  },
+  "runtime": {
+    "language": "python",
+    "requires": ">=3.10",
+    "dependencies": ["httpx>=0.27"]
+  },
+  "provider": {
+    "protocol": "openai-chat-completions",
+    "default_base_url": "https://api.deepseek.com",
+    "default_model": "deepseek-chat",
+    "api_key_env": ["DSH_API_KEY", "DEEPSEEK_API_KEY"]
+  },
+  "assets": {
+    "system_prompt": "dsh_agent_kit/prompts/system.md",
+    "subagent_prompts": {
+      "explore": "dsh_agent_kit/prompts/subagents/explore.md",
+      "plan": "dsh_agent_kit/prompts/subagents/plan.md",
+      "worker": "dsh_agent_kit/prompts/subagents/worker.md"
+    },
+    "tool_schemas": "dsh_agent_kit/tools/schemas.json",
+    "skills_dir": "skills",
+    "presets_dir": "presets"
+  },
+  "presets": {
+    "naiwa-crew": {
+      "name": "奶娃搬砖队",
+      "kind": "host-mode",
+      "installer": "presets/naiwa-crew/install.py",
+      "persona": "presets/naiwa-crew/persona.md",
+      "requires_runtime": false
+    }
+  },
+  "capabilities": {
+    "tools": [
+      "read_file",
+      "list_dir",
+      "glob_files",
+      "grep_text",
+      "write_file",
+      "edit_file",
+      "run_shell",
+      "update_todo",
+      "delegate",
+      "web_fetch"
+    ],
+    "subagents": ["explore", "plan", "worker"],
+    "streaming": true,
+    "parallel_tool_calls": false,
+    "requires_confirmation": ["write_file", "edit_file", "run_shell", "delegate"]
+  }
+}

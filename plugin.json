@@ -1,7 +1,7 @@
 {
   "name": "dsh-agent-kit",
-  "version": "0.1.0",
-  "description": "与 OpenAI/DeepSeek 接口兼容的编码智能体核心包：系统提示、函数式工具定义、可运行的智能体循环。",
+  "version": "0.2.0",
+  "description": "DSH bundle for the Naiwa Crew coding mode, plus an OpenAI/DeepSeek compatible coding-agent core.",
   "kind": "agent-core",
   "license": "MIT",
   "homepage": "",
@@ -35,8 +35,11 @@
     "naiwa-crew": {
       "name": "奶娃搬砖队",
       "kind": "host-mode",
-      "installer": "presets/naiwa-crew/install.py",
       "persona": "presets/naiwa-crew/persona.md",
+      "plugins": "presets/naiwa-crew/plugins.yml",
+      "spec": "presets/naiwa-crew/preset.yml",
+      "migrate": "presets/naiwa-crew/migrate.py",
+      "dsh_bundle_patch": "cordis.patch.yml",
       "requires_runtime": false
     }
   },

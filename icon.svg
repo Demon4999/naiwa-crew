@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="DSH Agent Kit">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12233d"/>
+      <stop offset="1" stop-color="#0b6e75"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="52" fill="url(#bg)"/>
+  <g fill="#f3f7fb">
+    <rect x="52" y="80" width="58" height="30" rx="5"/>
+    <rect x="118" y="80" width="30" height="30" rx="5"/>
+    <rect x="52" y="122" width="30" height="30" rx="5"/>
+    <rect x="90" y="122" width="58" height="30" rx="5"/>
+  </g>
+  <path d="M84 178 L114 164 L144 178 L114 192 Z" fill="#6fe3d6"/>
+  <rect x="164" y="92" width="40" height="12" rx="6" fill="#6fe3d6" transform="rotate(90 184 98)"/>
+</svg>

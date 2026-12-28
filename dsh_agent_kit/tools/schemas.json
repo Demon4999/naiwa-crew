@@ -1,0 +1,186 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "read_file",
+      "description": "读取文本文件的内容，按行区间返回，带行号。改动文件之前先用它把文件读清楚。单次读取建议不超过 2000 行；文件更大时分段读。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "文件路径，绝对路径或相对工作目录的路径" },
+          "offset": { "type": "integer", "description": "起始行号，从 1 开始。省略则从文件头开始", "minimum": 1 },
+          "limit": { "type": "integer", "description": "最多读取的行数，默认 2000", "minimum": 1, "maximum": 5000 }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_dir",
+      "description": "列出目录的直接子项，标出类型与大小。用于快速了解目录布局，不递归。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "目录路径，省略则为工作目录" },
+          "show_hidden": { "type": "boolean", "description": "是否包含以点开头的隐藏项，默认 false" }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "glob_files",
+      "description": "按通配符匹配文件名，返回按修改时间从新到旧排序的路径列表。适合按文件名找人，不适合按内容找。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": { "type": "string", "description": "通配符，如 **/*.ts、src/**/*.test.py" },
+          "root": { "type": "string", "description": "搜索根目录，省略则为工作目录" },
+          "limit": { "type": "integer", "description": "最多返回条数，默认 200", "minimum": 1, "maximum": 1000 }
+        },
+        "required": ["pattern"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "grep_text",
+      "description": "用正则在文件内容里检索，返回命中行及行号。用于定位符号定义、字符串、配置项。默认跳过版本控制与依赖目录。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": { "type": "string", "description": "正则表达式" },
+          "root": { "type": "string", "description": "搜索根目录，省略则为工作目录" },
+          "glob": { "type": "string", "description": "限定文件类型的通配符，如 *.py、*.{ts,tsx}" },
+          "case_insensitive": { "type": "boolean", "description": "是否忽略大小写，默认 false" },
+          "context_lines": { "type": "integer", "description": "每条命中额外带上的上下文行数，默认 0", "minimum": 0, "maximum": 20 },
+          "limit": { "type": "integer", "description": "最多返回命中条数，默认 100", "minimum": 1, "maximum": 500 }
+        },
+        "required": ["pattern"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "write_file",
+      "description": "把完整内容写入文件，文件已存在时整体覆盖，父目录不存在会自动创建。覆盖已有文件前必须先用 read_file 读过它；局部修改请改用 edit_file。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "目标文件路径" },
+          "content": { "type": "string", "description": "要写入的完整文本内容" }
+        },
+        "required": ["path", "content"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "edit_file",
+      "description": "在文件里做精确字符串替换。old_string 必须与文件中现有内容逐字一致，包括缩进与换行；默认要求唯一匹配，匹配到多处会报错，此时要么给出更长上下文，要么把 replace_all 设为 true。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "要修改的文件路径" },
+          "old_string": { "type": "string", "description": "被替换的原文片段，必须逐字匹配" },
+          "new_string": { "type": "string", "description": "替换后的内容，留空字符串表示删除该片段" },
+          "replace_all": { "type": "boolean", "description": "是否替换全部匹配项，默认 false" }
+        },
+        "required": ["path", "old_string", "new_string"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "run_shell",
+      "description": "在工作目录执行一条命令，返回退出码、标准输出与标准错误。用于构建、测试、git 操作以及没有专用工具的场合。不要用它代替 read_file 或 grep_text。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": { "type": "string", "description": "要执行的命令，按当前平台 shell 语法" },
+          "cwd": { "type": "string", "description": "工作目录，省略则用会话工作目录" },
+          "timeout_ms": { "type": "integer", "description": "超时毫秒数，默认 120000，上限 600000", "minimum": 1000, "maximum": 600000 },
+          "description": { "type": "string", "description": "一句话说明这条命令做什么，展示给用户" }
+        },
+        "required": ["command"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "update_todo",
+      "description": "维护当前会话的任务清单。用于多步骤工作：一开始列出分解后的动作，每完成一项立即更新状态，不要批量回填。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "完整的清单快照，按执行顺序排列",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "description": "稳定标识，如 t1、t2" },
+                "content": { "type": "string", "description": "动作描述，写成一个可勾选的动词短语" },
+                "status": { "type": "string", "enum": ["pending", "in_progress", "done"], "description": "当前状态" }
+              },
+              "required": ["id", "content", "status"],
+              "additionalProperties": false
+            }
+          },
+          "note": { "type": "string", "description": "可选的一句话说明，比如为什么调整了顺序" }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate",
+      "description": "派一个子智能体独立完成一段工作，返回它的最终报告。适合把会产生大量原始输出的调研或连续改动隔离出去，避免污染主上下文。explore 与 plan 只读，worker 可写文件。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "role": { "type": "string", "enum": ["explore", "plan", "worker"], "description": "子智能体角色" },
+          "task": { "type": "string", "description": "任务描述。子智能体看不到主会话历史，必须自包含：背景、要做什么、边界在哪、完成标准是什么" },
+          "max_steps": { "type": "integer", "description": "该子智能体的工具循环上限，默认 15", "minimum": 1, "maximum": 60 }
+        },
+        "required": ["role", "task"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_fetch",
+      "description": "抓取一个网页并把 HTML 转成可读文本。只用于用户给出的链接或明确需要查阅的公开文档地址，不要凭猜测构造 URL。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "完整的 http/https 地址" },
+          "max_chars": { "type": "integer", "description": "返回正文的最大字符数，默认 20000", "minimum": 500, "maximum": 100000 }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      }
+    }
+  }
+]

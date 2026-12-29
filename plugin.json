@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-kit",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "DSH bundle for the Naiwa Crew coding mode, plus an OpenAI/DeepSeek compatible coding-agent core.",
   "kind": "agent-core",
   "license": "MIT",

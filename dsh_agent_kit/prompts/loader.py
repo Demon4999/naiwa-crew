@@ -15,6 +15,27 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _skill_summary(text: str) -> str:
+    """读 DSH frontmatter 的 description；没有时退回第一条正文。"""
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            if line.startswith("description:"):
+                value = line.split(":", 1)[1].strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                if value:
+                    return value
+        lines = lines[[i for i, line in enumerate(lines) if line.strip() == "---"][-1] + 1 :]
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            return stripped
+    return ""
+
+
 def skills_index(skills_dir: Path | None = None) -> str:
     """扫描技能目录，生成「名称 — 一句话用途 — 路径」的索引。"""
     directory = skills_dir or REPO_ROOT / "skills"
@@ -24,12 +45,7 @@ def skills_index(skills_dir: Path | None = None) -> str:
     for path in sorted(directory.glob("*.md")):
         if path.name.lower() in {"readme.md", "index.md"}:
             continue
-        summary = ""
-        for line in _read(path).splitlines():
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#"):
-                summary = stripped
-                break
+        summary = _skill_summary(_read(path))
         lines.append(f"- `{path.name}` — {summary or '无摘要'}")
     return "\n".join(lines) if lines else "（技能目录为空）"
 

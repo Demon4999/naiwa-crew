@@ -3,5 +3,5 @@
 from .config import Config
 from .runtime.loop import Agent
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 __all__ = ["Agent", "Config", "__version__"]

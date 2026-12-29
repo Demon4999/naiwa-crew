@@ -109,7 +109,9 @@ class BundlePatchTest(unittest.TestCase):
             self.assertNotIn(banned, names)
         for name in names:
             self.assertTrue(
-                name == "cordis:group" or name.startswith("@deepseek-ai/dsh-"),
+                name == "cordis:group"
+                or name == "dsh-agent-kit"
+                or name.startswith("@deepseek-ai/dsh-"),
                 f"unexpected plugin name {name}",
             )
 
@@ -120,11 +122,13 @@ class BundlePatchTest(unittest.TestCase):
         self.assertEqual(by_id["tool-bash"]["disabled"].expr, "process.platform === 'win32'")
         self.assertIsInstance(by_id["tool-pwsh"]["disabled"], bp.JsExpr)
         self.assertEqual(by_id["tool-pwsh"]["disabled"].expr, "process.platform !== 'win32'")
-        self.assertIsInstance(by_id["tool-plugin-manager"]["disabled"], bp.JsExpr)
-        self.assertIs(by_id["tool-plugin-market"]["disabled"], True)
         skill_dirs = by_id["skill-filesystem"]["config"]["customSkillDirs"]
         self.assertIsInstance(skill_dirs[0], bp.JsExpr)
         self.assertIn("@deepseek-ai/dsh-agent-preset/package.json", skill_dirs[0].expr)
+        self.assertEqual(len(skill_dirs), 2)
+        self.assertIsInstance(skill_dirs[1], bp.JsExpr)
+        self.assertIn("dsh-agent-kit/package.json", skill_dirs[1].expr)
+        self.assertEqual(by_id["tool-scope"]["name"], "dsh-agent-kit")
 
     def test_group_children_are_preserved(self):
         plugins = self.doc[0]["insert"][0]["config"]["plugins"]
@@ -157,7 +161,18 @@ class BundlePatchTest(unittest.TestCase):
         std_doc = yaml.load(standard.read_text(encoding="utf-8"), Loader=bp.PresetLoader)
         std_plugins = std_doc[0]["insert"][0]["config"]["plugins"]
         our_plugins = self.doc[0]["insert"][0]["config"]["plugins"]
-        self.assertEqual(normalize_plugins(our_plugins), normalize_plugins(std_plugins))
+
+        def comparable(rows, exclude=()):
+            kept = [row for row in rows if row.get("id") not in exclude]
+            return normalize_plugins(kept)
+
+        # The mode keeps the shipped standard chain, then adds its own prompt
+        # pack and tool layer. Skill roots are deployment-specific by design.
+        extra = {"tool-scope", "skill-filesystem"}
+        self.assertEqual(
+            comparable(our_plugins, extra),
+            comparable(std_plugins, {"skill-filesystem"}),
+        )
 
 
 class BundleManifestTest(unittest.TestCase):

@@ -15,6 +15,7 @@
     maxBytes: 65536
 - id: time-context
   name: '@deepseek-ai/dsh-time-context'
+  disabled: true
 - id: tool-bash
   name: '@deepseek-ai/dsh-tool-bash'
   disabled: !!js process.platform === 'win32'
@@ -78,9 +79,9 @@
     - id: tool-result-pruner
       name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
       config:
-        thresholdChars: 8192
-        headChars: 4096
-        tailChars: 1024
+        thresholdChars: 2048
+        headChars: 1200
+        tailChars: 400
 - id: tool-subagent
   name: '@deepseek-ai/dsh-tool-subagent'
   config:

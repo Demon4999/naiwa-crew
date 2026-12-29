@@ -165,9 +165,9 @@
         - id: tool-result-pruner
           name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
           config:
-            thresholdChars: 2048
-            headChars: 1200
-            tailChars: 400
+            thresholdChars: 8192
+            headChars: 4096
+            tailChars: 1024
       - id: tool-subagent
         name: '@deepseek-ai/dsh-tool-subagent'
         config:

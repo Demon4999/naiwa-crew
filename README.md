@@ -1,4 +1,6 @@
-# dsh-agent-kit
+# dsh-naiwa-crew
+
+> 包名仍是 `dsh-agent-kit`（本地依赖与 bundle 名都用它），GitHub 仓库叫 `dsh-naiwa-crew`。
 
 给 **DSH（DeepSeek Harness）** 增加一个可选的编码智能体模式「**奶娃搬砖队**」，同时提供一个与 OpenAI / DeepSeek 接口兼容的独立 Python 编码智能体核心包。
 
@@ -159,7 +161,7 @@ tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encodin
 仓库已包含 CI（`.github/workflows/ci.yml`）。如果本地还没有 `origin`：
 
 ```bash
-git remote add origin https://github.com/YOUR_NAME/dsh-agent-kit.git
+git remote add origin https://github.com/Demon4999/dsh-naiwa-crew.git
 git push -u origin main
 ```
 

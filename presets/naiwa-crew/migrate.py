@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(f"Removed legacy '{args.legacy_id}' row from {result['patch']}")
     print(f"Backup written to {result['backup']}")
-    print("Now install the bundle, e.g. via DSH's plugin manager or: dsh plugin install <repo-or-path>")
+    print("Now install the bundle through DSH's plugin manager (or ask a DSH agent to install it).")
     return 0
 
 

@@ -31,6 +31,9 @@ def build_payload(
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    if stream and getattr(cfg, "stream_usage", True):
+        # OpenAI 兼容端点默认只在非流式响应里带 usage；流式需显式请求。
+        payload["stream_options"] = {"include_usage": True}
     return payload
 
 
@@ -73,9 +76,13 @@ class StreamAccumulator:
         self.reasoning: list[str] = []
         self.calls: dict[int, dict] = {}
         self.finish_reason: str | None = None
+        self.usage: dict = {}
 
     def feed(self, chunk: dict) -> str:
         """吃进一个分片，返回本片新增的正文（供界面实时打印）。"""
+        usage = chunk.get("usage")
+        if isinstance(usage, dict) and usage:
+            self.usage.update(usage)
         choices = chunk.get("choices") or []
         if not choices:
             return ""
@@ -111,5 +118,5 @@ class StreamAccumulator:
             "tool_calls": tool_calls,
             "finish_reason": self.finish_reason,
             "reasoning_content": "".join(self.reasoning) or None,
-            "usage": {},
+            "usage": dict(self.usage),
         }

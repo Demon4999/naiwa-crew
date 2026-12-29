@@ -11,15 +11,7 @@
 
 ## 安装
 
-在 DSH 对话里对智能体说“安装这个 bundle”并给出本仓库的绝对路径或 GitHub 地址即可；智能体会通过 `plugin_manager` 把它装进当前 profile 并切换 bundle 选择。也可以手动：
-
-```bash
-# 本地目录
-dsh plugin install /absolute/path/to/dsh-agent-kit
-
-# GitHub
-dsh plugin install github:YOUR_NAME/dsh-agent-kit
-```
+在 DSH 的插件管理里安装本 bundle；或对智能体说“安装这个 bundle”并给出本仓库的绝对路径或 GitHub 地址，由它通过 `plugin_manager` 把包装进当前 profile 并启用。只安装成依赖不算完成，要确认 bundle 选择已生效。
 
 如果此前用旧版 `install.py` 装过，profile 的 `cordis.patch.yml` 里会残留一条失效的 `preset-naiwa-crew`（`text` 人格 + 已不存在的插件）。先清理它再安装：
 

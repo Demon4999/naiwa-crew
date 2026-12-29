@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import fnmatch
 import html
+import ipaddress
 import os
 import re
+import socket
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv",
@@ -21,6 +24,9 @@ SKIP_DIRS = {
 }
 
 MAX_OUTPUT_CHARS = 30_000
+MAX_FETCH_BYTES = 2_000_000
+MAX_REDIRECTS = 5
+REDIRECT_STATUS = {301, 302, 303, 307, 308}
 
 
 @dataclass
@@ -247,25 +253,109 @@ def delegate(ctx: ToolContext, role: str, task: str, max_steps: int = 15) -> str
 
 
 def web_fetch(ctx: ToolContext, url: str, max_chars: int = 20_000) -> str:
-    if not re.match(r"^https?://", url):
-        return "错误：只支持 http/https 地址。"
+    """抓取公网 http/https 页面；逐跳校验地址，并限制响应体积。"""
+    if not isinstance(url, str):
+        return "错误：URL 必须是字符串。"
+    try:
+        max_chars = max(1, min(int(max_chars), 200_000))
+    except (TypeError, ValueError):
+        return "错误：max_chars 必须是整数。"
     try:
         import httpx
     except ImportError:
         return "缺少 httpx，无法抓取网页：pip install httpx"
+
+    max_bytes = min(MAX_FETCH_BYTES, max(4096, max_chars * 4))
+    current = url
+    text = ""
+    truncated = False
     try:
-        resp = httpx.get(url, timeout=20, follow_redirects=True, headers={"User-Agent": "dsh-agent-kit/0.1"})
+        with httpx.Client(
+            timeout=20,
+            follow_redirects=False,
+            headers={"User-Agent": "dsh-agent-kit/0.2"},
+        ) as client:
+            for hop in range(MAX_REDIRECTS + 1):
+                blocked = _public_url_error(current)
+                if blocked:
+                    return blocked
+                with client.stream("GET", current) as resp:
+                    if resp.status_code in REDIRECT_STATUS:
+                        location = resp.headers.get("location")
+                        if not location:
+                            return f"抓取失败：HTTP {resp.status_code} 重定向缺少 Location。"
+                        if hop >= MAX_REDIRECTS:
+                            return f"抓取失败：重定向次数超过 {MAX_REDIRECTS} 次。"
+                        current = urljoin(current, location)
+                        continue
+                    if not 200 <= resp.status_code < 300:
+                        return f"抓取失败：HTTP {resp.status_code}。"
+                    chunks: list[bytes] = []
+                    total = 0
+                    for chunk in resp.iter_bytes():
+                        if not chunk:
+                            continue
+                        remaining = max_bytes - total
+                        if len(chunk) > remaining:
+                            chunks.append(chunk[:remaining])
+                            truncated = True
+                            break
+                        chunks.append(chunk)
+                        total += len(chunk)
+                        if total >= max_bytes:
+                            truncated = True
+                            break
+                    encoding = resp.encoding or "utf-8"
+                    text = b"".join(chunks).decode(encoding, errors="replace")
+                    break
+            else:
+                return f"抓取失败：重定向次数超过 {MAX_REDIRECTS} 次。"
     except Exception as exc:  # 网络异常种类繁多，统一报给模型
         return f"抓取失败：{exc}"
-    if resp.status_code >= 400:
-        return f"抓取失败：HTTP {resp.status_code}"
-    text = resp.text
+
     text = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", text)
     text = re.sub(r"(?s)<[^>]+>", " ", text)
     text = html.unescape(text)
     text = re.sub(r"[ \t\u00a0]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
-    return _clip(text[:max_chars])
+    text = text[:max_chars]
+    if truncated:
+        text += "\n...[网页内容过大，已截断]..."
+    return _clip(text)
+
+
+def _public_url_error(url: str) -> str | None:
+    """拒绝非 http(s)、带凭据的地址，以及解析到非公网 IP 的主机。"""
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        return f"错误：URL 不合法：{exc}"
+    if parts.scheme.lower() not in {"http", "https"}:
+        return "错误：只支持 http/https 地址。"
+    if parts.username or parts.password:
+        return "错误：不允许在 URL 中携带用户名或密码。"
+    host = parts.hostname
+    if not host:
+        return "错误：URL 缺少主机名。"
+    try:
+        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    except ValueError:
+        return "错误：URL 端口不合法。"
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        return f"错误：无法解析主机 {host}：{exc}"
+    if not infos:
+        return f"错误：无法解析主机 {host}。"
+    for info in infos:
+        address = info[4][0]
+        try:
+            ip = ipaddress.ip_address(address.split("%", 1)[0])
+        except ValueError:
+            return f"错误：主机 {host} 返回了无法识别的地址。"
+        if not ip.is_global:
+            return f"错误：拒绝访问非公网地址（{host} -> {address}）。"
+    return None
 
 
 HANDLERS = {

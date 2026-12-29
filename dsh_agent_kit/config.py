@@ -52,6 +52,7 @@ class Config:
     workdir: Path = field(default_factory=Path.cwd)
     auto_approve: bool = False
     stream: bool = False
+    stream_usage: bool = True  # 流式请求是否带 stream_options.include_usage
     subagent_max_steps: int = 15
 
     @classmethod
@@ -67,6 +68,7 @@ class Config:
             timeout=_env_float("DSH_TIMEOUT", 180.0),
             auto_approve=_env_bool("DSH_AUTO_APPROVE", False),
             stream=_env_bool("DSH_STREAM", False),
+            stream_usage=_env_bool("DSH_STREAM_USAGE", True),
             subagent_max_steps=_env_int("DSH_SUBAGENT_MAX_STEPS", 15),
         )
         if _env("DSH_WORKDIR"):

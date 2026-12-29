@@ -11,10 +11,38 @@ from ..prompts.loader import build_system_prompt, load_subagent
 from ..tools import dispatch, readonly_subset, select_tools
 from ..tools.handlers import ToolContext
 from .client import ChatClient
-from .messages import assistant_message, sanitize_outgoing, system_message, tool_result_message, trim_messages, user_message
+from .messages import (
+    assistant_message,
+    estimate_messages_tokens,
+    estimate_tokens,
+    sanitize_outgoing,
+    system_message,
+    tool_result_message,
+    trim_messages,
+    user_message,
+)
 from .policy import Approver, classify
 
 DEFAULT_CONTEXT_BUDGET = 96_000
+
+
+def _usage_tokens(usage: dict, prepared: list[dict], reply: dict) -> int:
+    """优先用服务端 usage；端点不报用量时按请求与回复粗估，预算仍能兜底。"""
+    total = usage.get("total_tokens") if isinstance(usage, dict) else None
+    if isinstance(total, (int, float)) and total > 0:
+        return int(total)
+    prompt = usage.get("prompt_tokens", 0) if isinstance(usage, dict) else 0
+    completion = usage.get("completion_tokens", 0) if isinstance(usage, dict) else 0
+    if (isinstance(prompt, (int, float)) and prompt > 0) or (
+        isinstance(completion, (int, float)) and completion > 0
+    ):
+        return int(prompt or 0) + int(completion or 0)
+
+    estimated = estimate_messages_tokens(prepared) + 4
+    estimated += estimate_tokens(str(reply.get("content") or ""))
+    for call in reply.get("tool_calls") or []:
+        estimated += estimate_tokens(json.dumps(call.get("function", {}), ensure_ascii=False))
+    return estimated
 
 
 class Agent:
@@ -93,7 +121,7 @@ class Agent:
                 on_text=emit,
             )
             usage = reply.get("usage") or {}
-            used_tokens += int(usage.get("total_tokens") or 0)
+            used_tokens += _usage_tokens(usage, prepared, reply)
             if depth == 0:
                 self.stats = {"steps": step, "tokens": used_tokens}
             content = (reply.get("content") or "").strip()

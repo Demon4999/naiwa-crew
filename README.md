@@ -15,19 +15,9 @@
 
 ### 安装
 
-在 DSH 对话里把本仓库的**绝对路径**或 **GitHub 地址**发给智能体，说“安装这个 bundle”即可；它会通过插件管理接口把包装进当前 profile 并启用它。
+在 DSH 的插件管理里安装本 bundle；或者在 DSH 对话里把本仓库的**绝对路径**或 **GitHub 地址**发给智能体，说“安装这个 bundle”，让它通过插件管理接口把包装进当前 profile 并启用。只把包安装成依赖还不够，要确认 bundle 已启用。
 
-也可以手动：
-
-```bash
-# 本地目录（先克隆或解压）
-dsh plugin install /absolute/path/to/dsh-agent-kit
-
-# GitHub（把 YOUR_NAME 换成你的账号）
-dsh plugin install github:YOUR_NAME/dsh-agent-kit
-```
-
-安装并激活 bundle 后，重新加载或刷新 DSH 页面，在模式选择器里选 **奶娃搬砖队**。
+安装并激活 bundle 后，新建会话，在模式选择器里选 **奶娃搬砖队**；如果界面还没刷新，重新加载页面或重启 DSH。
 
 > 旧版安装器（`install.py`）会在 profile 的 `cordis.patch.yml` 里留一条失效的 `preset-naiwa-crew` 声明（`text:` 人格 + 已不存在的插件），它会在 bundle 之上覆盖掉新声明。如果以前装过，先清理再装：
 >
@@ -133,32 +123,30 @@ tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encodin
 | `DSH_MAX_STEPS` | `40` | 单次会话的工具循环上限 |
 | `DSH_BUDGET_TOKENS` | `0` | token 预算，0 表示不限；用完即停并说明停在哪 |
 | `DSH_AUTO_APPROVE` | `false` | 关闭风险操作确认（仅限一次性脚本） |
+| `DSH_STREAM_USAGE` | `true` | 流式请求附带 `stream_options.include_usage`；端点不兼容时可设为 `false`，此时预算按内容粗估 |
 
 ### 兼容性备注
 
 - 关掉思考模式时（`deepseek-chat`）不返回 `reasoning_content`；开启时会返回，本包**不把它回灌**进上下文，避免上游 400。
 - 不使用 `cache_control`、`thinking.budget`、`tool_choice: {"type":"tool"}` 等某一家私有字段。
 - 不发送 `parallel_tool_calls`：依赖模型自主决定一次吐几个 `tool_calls`，循环层按序执行并逐条回填。
-- 上下文按 `token_budget` 粗估裁剪：优先丢最早的完整轮次，工具结果先缩略后丢弃。
+- 上下文按 `token_budget` 粗估裁剪：工具结果先缩略；丢弃时按“assistant 的 `tool_calls` + 它的全部 `tool` 结果”整组处理，不会留下孤立工具结果或丢失调用声明。
+- 流式响应会读取末尾 `usage` 分片（即使它的 `choices` 为空）；端点不支持流式 usage 时可关闭 `DSH_STREAM_USAGE`，预算按请求与回复内容粗估，仍能停止。
+- `web_fetch` 只允许公网 `http/https`：每一跳都检查解析出的地址、拒绝内嵌用户名密码和私网/回环地址，最多 5 次重定向，并流式截断超大响应。
+- `read_file` / 列表 / 搜索访问工作目录之外会要求确认；`run_shell` 的自动放行白名单只覆盖只读/测试构建命令，含管道、重定向、命令替换、环境变量展开或越界路径时改为确认。
 
 ---
 
 ## 三、上传到 GitHub
 
-仓库已包含 CI（`.github/workflows/ci.yml`）。首次推送：
+仓库已包含 CI（`.github/workflows/ci.yml`）。如果本地还没有 `origin`：
 
 ```bash
-git init -b main
-git add .
-git commit -m "feat: ship Naiwa Crew as a DSH bundle"
-# 方式 A：装了 GitHub CLI
-gh repo create dsh-agent-kit --public --source . --push
-# 方式 B：先在 GitHub 网页新建同名空仓库，再
 git remote add origin https://github.com/YOUR_NAME/dsh-agent-kit.git
 git push -u origin main
 ```
 
-推送后，其他人在 DSH 里可以直接用 `dsh plugin install github:YOUR_NAME/dsh-agent-kit` 安装。
+推送后，其他人可以在 DSH 里把该 GitHub 地址交给智能体，让它通过插件管理安装这个 bundle。
 
 ## 四、测试
 
@@ -174,6 +162,7 @@ python scripts/build_preset.py --check
 
 - 本包是**独立实现**，与任何闭源商业产品无隶属、代言、授权关系；不含任何第三方的提示文本、工具描述、商标或内部标识符。详见 [NOTICE.md](NOTICE.md)。
 - 包内工具会在本机执行命令、改文件。默认对不可逆或影响共享状态的操作要求确认，但**不构成沙箱**。在容器或专用工作目录里跑，别拿生产仓库试。
+- `web_fetch` 的地址检查基于请求前的 DNS 解析，没有固定连接到已校验 IP，不能完全防御恶意 DNS 重绑定；需要强隔离时请配合网络出口策略。命令白名单也只用于减少确认次数，不是安全边界。
 - 模型输出可能出错。上线前自己审一遍 diff。
 
 ## 目录
@@ -197,7 +186,7 @@ dsh-agent-kit/
 ├── skills/                可复用的技能文档（原创）
 ├── presets/naiwa-crew/    模式源文件 + 旧声明清理脚本
 ├── examples/quickstart.py
-└── tests/                 test_smoke.py + test_preset.py
+└── tests/                 test_smoke.py + test_preset.py + test_regressions.py
 ```
 
 MIT License。

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -30,11 +31,20 @@ DANGEROUS_SHELL = [
 ]
 
 HARMLESS_SHELL_PREFIX = re.compile(
-    r"^\s*(ls|dir|cat|type|head|tail|wc|pwd|whoami|echo|git\s+(status|log|diff|show|branch|remote|stash\s+list)|"
-    r"pytest|python\s+-m\s+(pytest|unittest)|npm\s+(test|run\s+(test|lint|build|typecheck))|pnpm\s+|yarn\s+|"
-    r"go\s+(test|build|vet)|cargo\s+(test|build|check)|dotnet\s+(build|test)|mvn\s+|gradle\s+|tsc\b|ruff\b|eslint\b)",
+    r"^\s*(?:(?:ls|dir|cat|type|head|tail|wc|pwd|whoami|echo)\b|"
+    r"git\s+(?:status|log|diff|show|stash\s+list)\b|"
+    r"pytest\b|python\s+-m\s+(?:pytest|unittest)\b|"
+    r"npm\s+(?:test|run\s+(?:test|lint|build|typecheck))\b|"
+    r"pnpm\s+(?:test|run\s+(?:test|lint|build|typecheck))\b|"
+    r"yarn\s+(?:test|run\s+(?:test|lint|build|typecheck))\b|"
+    r"go\s+(?:test|build|vet)\b|cargo\s+(?:test|build|check)\b|"
+    r"dotnet\s+(?:build|test)\b|tsc\b|ruff\b|eslint\b)",
     re.IGNORECASE,
 )
+# 连接、管道、重定向、命令替换、换行和环境变量展开都可能改变实际执行内容。
+SHELL_CONTROL = re.compile(r"[;&|<>`\r\n]|\$\(|\$|%[^%\s]+%")
+LOCAL_PATH_TOOLS = {"read_file", "list_dir", "glob_files", "grep_text"}
+SHELL_PATH_ARG_TOOLS = {"ls", "dir", "cat", "type", "head", "tail", "wc"}
 
 
 @dataclass
@@ -47,22 +57,61 @@ def _outside_workdir(path: Path, workdir: Path) -> bool:
     try:
         path.resolve().relative_to(workdir.resolve())
         return False
-    except ValueError:
+    except (ValueError, OSError):
         return True
 
 
+def _path_allowed(raw: str | None, workdir: Path) -> bool:
+    if not raw:
+        return True
+    try:
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = workdir / path
+        return not _outside_workdir(path, workdir)
+    except (ValueError, OSError):
+        return False
+
+
+def _shell_paths_allowed(command: str, workdir: Path) -> bool:
+    """粗查无害命令里的路径参数；发现越界或无法解析就交给用户确认。"""
+    try:
+        tokens = shlex.split(command, posix=False)
+    except ValueError:
+        return False
+    for index, token in enumerate(tokens):
+        if index == 0:
+            continue
+        candidates = [token]
+        if token.startswith("-") and "=" in token:
+            # --basetemp=../outside 这类写法也要检查等号后面的值。
+            candidates = [token.split("=", 1)[1]]
+        elif token.startswith("-"):
+            continue
+        raw = candidates[0].strip("\"'")
+        if raw and not _path_allowed(raw, workdir):
+            return False
+    return True
+
+
 def classify(tool: str, args: dict, workdir: Path) -> Decision:
-    if tool in READONLY_TOOLS:
+    if tool in LOCAL_PATH_TOOLS:
+        raw = args.get("path") if tool in {"read_file", "list_dir"} else args.get("root")
+        if _path_allowed(raw, workdir):
+            return Decision("allow")
+        return Decision("confirm", f"读取工作目录之外：{raw}")
+
+    if tool == "web_fetch":
+        # 由 web_fetch 处理器校验公网地址、重定向和响应上限；这里放行公网读取。
         return Decision("allow")
 
     if tool == "update_todo":
         return Decision("allow")
 
     if tool in {"write_file", "edit_file"}:
-        target = Path(args.get("path", ""))
-        target = target if target.is_absolute() else workdir / target
-        if _outside_workdir(target, workdir):
-            return Decision("confirm", f"写入工作目录之外：{target}")
+        raw = args.get("path", "")
+        if not _path_allowed(raw, workdir):
+            return Decision("confirm", f"写入工作目录之外：{raw}")
         return Decision("allow")
 
     if tool == "delegate":
@@ -70,10 +119,17 @@ def classify(tool: str, args: dict, workdir: Path) -> Decision:
 
     if tool == "run_shell":
         cmd = str(args.get("command", ""))
+        cwd = args.get("cwd")
+        if cwd and not _path_allowed(str(cwd), workdir):
+            return Decision("confirm", f"在工作目录之外执行命令：{cwd}")
         for pattern, label in DANGEROUS_SHELL:
             if re.search(pattern, cmd, re.IGNORECASE):
                 return Decision("confirm", f"包含高危动作：{label}")
+        if SHELL_CONTROL.search(cmd):
+            return Decision("confirm", "命令包含连接、重定向、命令替换或环境变量展开")
         if HARMLESS_SHELL_PREFIX.match(cmd) and "--force" not in cmd:
+            if not _shell_paths_allowed(cmd, workdir):
+                return Decision("confirm", "命令可能访问工作目录之外的路径")
             return Decision("allow")
         return Decision("confirm", "执行任意命令")
 

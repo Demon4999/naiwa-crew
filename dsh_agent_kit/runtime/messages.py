@@ -101,13 +101,41 @@ def _message_tokens(msg: dict) -> int:
     return total + 4
 
 
+def estimate_messages_tokens(messages: Iterable[dict]) -> int:
+    """粗估一组消息的 token 数，供预算兜底与裁剪共用。"""
+    return sum(_message_tokens(message) for message in messages)
+
+
+def _group_messages(messages: list[dict]) -> list[list[dict]]:
+    """把连续的 assistant(tool_calls) 与其 tool 结果绑成一个不可拆的组。"""
+    groups: list[list[dict]] = []
+    has_call = False
+    for msg in messages:
+        role = msg.get("role")
+        if role == "assistant" and msg.get("tool_calls"):
+            groups.append([msg])
+            has_call = True
+        elif role == "tool":
+            if has_call:
+                groups[-1].append(msg)
+            else:
+                # 输入里已有的孤立 tool 结果不应继续发给模型。
+                continue
+        else:
+            groups.append([msg])
+            has_call = False
+    return groups
+
+
 def trim_messages(messages: list[dict], budget: int, keep_last: int = 6) -> list[dict]:
-    """按预算裁剪历史：保留 system 与最近若干条，从最早的非系统消息开始丢。
+    """按预算裁剪历史：保留 system 与最近若干条，从最早的完整消息组开始丢。
 
     单条工具结果过长时先原地缩略，再考虑整条丢弃，尽量保住「谁调了什么」的骨架。
+    assistant 的工具调用与它的全部结果始终同进同出，避免生成孤立 tool 消息。
     """
     if budget <= 0:
         return messages
+    keep_last = max(1, keep_last)
     total = sum(_message_tokens(m) for m in messages)
     if total <= budget:
         return messages
@@ -127,16 +155,23 @@ def trim_messages(messages: list[dict], budget: int, keep_last: int = 6) -> list
 
     head_msgs = [m for m in trimmed if m.get("role") == "system"]
     rest = [m for m in trimmed if m.get("role") != "system"]
-    keep = rest[-keep_last:]
-    droppable = rest[:-keep_last]
+    groups = _group_messages(rest)
+    total = estimate_messages_tokens(head_msgs) + sum(estimate_messages_tokens(g) for g in groups)
 
-    while droppable and total > budget:
-        dropped = droppable.pop(0)
-        total -= _message_tokens(dropped)
-        # 丢弃 assistant 调用后，对应的 tool 结果也一并丢，避免出现孤立的 tool 消息
-        if dropped.get("tool_calls"):
-            ids = {c.get("id") for c in dropped["tool_calls"]}
-            droppable = [d for d in droppable if not (d.get("role") == "tool" and d.get("tool_call_id") in ids)]
-            total = sum(_message_tokens(m) for m in droppable + keep + head_msgs)
+    # 从末尾整组取，至少覆盖 keep_last 条消息；组可能跨过这个条数边界。
+    keep_count = 0
+    split = len(groups)
+    while split > 0 and keep_count < keep_last:
+        split -= 1
+        keep_count += len(groups[split])
+    keep_groups = groups[split:]
+    droppable_groups = groups[:split]
 
-    return head_msgs + droppable + keep
+    while droppable_groups and total > budget:
+        dropped = droppable_groups.pop(0)
+        total -= estimate_messages_tokens(dropped)
+
+    kept = [message for group in keep_groups for message in group]
+    for group in droppable_groups:
+        kept.extend(group)
+    return head_msgs + kept

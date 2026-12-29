@@ -110,7 +110,7 @@ class BundlePatchTest(unittest.TestCase):
         for name in names:
             self.assertTrue(
                 name == "cordis:group"
-                or name == "dsh-agent-kit"
+                or name == "naiwa-crew"
                 or name.startswith("@deepseek-ai/dsh-"),
                 f"unexpected plugin name {name}",
             )
@@ -127,8 +127,8 @@ class BundlePatchTest(unittest.TestCase):
         self.assertIn("@deepseek-ai/dsh-agent-preset/package.json", skill_dirs[0].expr)
         self.assertEqual(len(skill_dirs), 2)
         self.assertIsInstance(skill_dirs[1], bp.JsExpr)
-        self.assertIn("dsh-agent-kit/package.json", skill_dirs[1].expr)
-        self.assertEqual(by_id["tool-scope"]["name"], "dsh-agent-kit")
+        self.assertIn("naiwa-crew/package.json", skill_dirs[1].expr)
+        self.assertEqual(by_id["tool-scope"]["name"], "naiwa-crew")
 
     def test_group_children_are_preserved(self):
         plugins = self.doc[0]["insert"][0]["config"]["plugins"]
@@ -180,7 +180,7 @@ class BundleManifestTest(unittest.TestCase):
         self.package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 
     def test_bundle_fields(self):
-        self.assertEqual(self.package["name"], "dsh-agent-kit")
+        self.assertEqual(self.package["name"], "naiwa-crew")
         self.assertEqual(self.package["engines"]["dsh"], "^0.4.0-rc.1")
         self.assertEqual(self.package["dsh"]["bundle"]["patch"], "./cordis.patch.yml")
         self.assertTrue((ROOT / "cordis.patch.yml").is_file())

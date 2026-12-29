@@ -80,7 +80,7 @@
 
             不编造链接。用户的名字、项目、密钥不外传。破坏性攻击、大规模扫描、供应链投毒、恶意免杀一律拒绝；双用途安全工具要有授权语境。看到许可证冲突就说出来。
       - id: tool-scope
-        name: dsh-agent-kit
+        name: naiwa-crew
       - id: progress-updates
         name: '@deepseek-ai/dsh-progress-updates'
       - id: agent-instructions
@@ -108,7 +108,7 @@
         config:
           customSkillDirs:
           - !!js 'process.getBuiltinModule(''node:path'').join(process.getBuiltinModule(''node:path'').dirname(process.getBuiltinModule(''node:module'').createRequire(baseUrl).resolve(''@deepseek-ai/dsh-agent-preset/package.json'')), ''skills'')'
-          - !!js 'process.getBuiltinModule(''node:path'').join(process.getBuiltinModule(''node:path'').dirname(process.getBuiltinModule(''node:module'').createRequire(baseUrl).resolve(''dsh-agent-kit/package.json'')), ''skills'')'
+          - !!js 'process.getBuiltinModule(''node:path'').join(process.getBuiltinModule(''node:path'').dirname(process.getBuiltinModule(''node:module'').createRequire(baseUrl).resolve(''naiwa-crew/package.json'')), ''skills'')'
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
       - id: command-goal

@@ -6,7 +6,7 @@
   config:
     prefix: ''
 - id: tool-scope
-  name: dsh-agent-kit
+  name: naiwa-crew
 - id: progress-updates
   name: '@deepseek-ai/dsh-progress-updates'
 - id: agent-instructions
@@ -34,7 +34,7 @@
   config:
     customSkillDirs:
       - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
-      - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-agent-kit/package.json')), 'skills')
+      - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('naiwa-crew/package.json')), 'skills')
 - id: tool-skill
   name: '@deepseek-ai/dsh-tool-skill'
 - id: command-goal

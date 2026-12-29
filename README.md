@@ -1,6 +1,4 @@
-# dsh-naiwa-crew
-
-> 包名仍是 `dsh-agent-kit`（本地依赖与 bundle 名都用它），GitHub 仓库叫 `dsh-naiwa-crew`。
+# naiwa-crew
 
 给 **DSH（DeepSeek Harness）** 增加一个可选的编码智能体模式「**奶娃搬砖队**」，同时提供一个与 OpenAI / DeepSeek 接口兼容的独立 Python 编码智能体核心包。
 
@@ -23,13 +21,13 @@
 
 ```bash
 # 1. npm（已发布时最省事）
-pnpm add dsh-naiwa-crew
+pnpm add naiwa-crew
 
 # 2. 直接装 GitHub 仓库，不等 npm 发布
-pnpm add github:Demon4999/dsh-naiwa-crew
+pnpm add github:Demon4999/naiwa-crew
 
 # 3. 本地开发用 link
-pnpm add "link:/path/to/dsh-agent-kit"
+pnpm add "link:/path/to/naiwa-crew"
 ```
 
 发布：仓库带 `.github/workflows/release.yml`，推 `v*` 标签即自动 `npm publish`（需在仓库 secret 放 `NPM_TOKEN`）。
@@ -121,7 +119,7 @@ Schema 是纯 JSON，可直接塞给别的框架：`dsh_agent_kit/tools/schemas.
 
 ```python
 import json, pathlib
-root = pathlib.Path("dsh-agent-kit")
+root = pathlib.Path("naiwa-crew")
 system_prompt = (root / "dsh_agent_kit/prompts/system.md").read_text(encoding="utf-8")
 tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encoding="utf-8"))
 # tools -> 你的 client.chat.completions.create(tools=tools, ...)
@@ -161,7 +159,7 @@ tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encodin
 仓库已包含 CI（`.github/workflows/ci.yml`）。如果本地还没有 `origin`：
 
 ```bash
-git remote add origin https://github.com/Demon4999/dsh-naiwa-crew.git
+git remote add origin https://github.com/Demon4999/naiwa-crew.git
 git push -u origin main
 ```
 
@@ -187,7 +185,7 @@ python scripts/build_preset.py --check
 ## 目录
 
 ```
-dsh-agent-kit/
+naiwa-crew/
 ├── README.md  NOTICE.md  LICENSE  .gitignore
 ├── package.json           ← DSH bundle 清单（dsh.bundle.patch）
 ├── cordis.patch.yml       ← 生成物：注册 naiwa-crew 模式

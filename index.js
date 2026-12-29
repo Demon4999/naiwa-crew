@@ -15,7 +15,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 
-export const name = 'dsh-agent-kit-naiwa'
+export const name = 'naiwa-crew-naiwa'
 export const inject = ['tools']
 
 const IGNORE_DIRS = new Set([
@@ -381,7 +381,7 @@ export function installToolScope(ctx, config = {}) {
     })
   }
   if (typeof ctx.effect === 'function') {
-    ctx.effect(() => releaseAll, 'dsh-agent-kit.tool-scope')
+    ctx.effect(() => releaseAll, 'naiwa-crew.tool-scope')
   }
   return { sync, release, states, allowed }
 }

@@ -17,6 +17,21 @@
 
 在 DSH 的插件管理里安装本 bundle；或者在 DSH 对话里把本仓库的**绝对路径**或 **GitHub 地址**发给智能体，说“安装这个 bundle”，让它通过插件管理接口把包装进当前 profile 并启用。只把包安装成依赖还不够，要确认 bundle 已启用。
 
+三种装法，任选其一（都会写进 profile 的 `package.json` 依赖与 `dsh.profile.bundles`）：
+
+```bash
+# 1. npm（已发布时最省事）
+pnpm add dsh-naiwa-crew
+
+# 2. 直接装 GitHub 仓库，不等 npm 发布
+pnpm add github:Demon4999/dsh-naiwa-crew
+
+# 3. 本地开发用 link
+pnpm add "link:/path/to/dsh-agent-kit"
+```
+
+发布：仓库带 `.github/workflows/release.yml`，推 `v*` 标签即自动 `npm publish`（需在仓库 secret 放 `NPM_TOKEN`）。
+
 安装并激活 bundle 后，新建会话，在模式选择器里选 **奶娃搬砖队**；如果界面还没刷新，重新加载页面或重启 DSH。
 
 > 旧版安装器（`install.py`）会在 profile 的 `cordis.patch.yml` 里留一条失效的 `preset-naiwa-crew` 声明（`text:` 人格 + 已不存在的插件），它会在 bundle 之上覆盖掉新声明。如果以前装过，先清理再装：
@@ -30,7 +45,9 @@
 ### 这个模式包含什么
 
 - 人格提示词来自本仓库原创的 `presets/naiwa-crew/persona.md`，通过 `@deepseek-ai/dsh-persona` 的 `prefix` 字段注入
-- 标准工具链：文件读写与搜索、PowerShell / Bash（按系统自动启用）、任务清单、子智能体、网页搜索与抓取、技能、目标与计次任务、计划模式、上下文压缩、文档与交付物、插件管理
+- 标准工具链：文件读写与搜索、PowerShell / Bash（按系统自动启用）、任务清单、子智能体（spawn / fork）、提问、网页搜索与抓取、技能、目标、计划模式、上下文压缩
+- 本插件自带两个省 token 的只读工具：`project_scan`（一次拿到技术栈、构建命令、清单预览与顶层目录）、`code_outline`（只回类与函数大纲和行号，不回正文）
+- 工具白名单 25 个：宿主与市场里的其它工具（日程、文档、演示、插件管理、Cordis 调试等）在这个模式里**不挂载**，每次请求少发十几段工具 schema
 - 兼容运行时：DSH `0.4.0-rc.1`（`engines.dsh` 为 `^0.4.0-rc.1`）
 - 升级 DSH 后若模式未加载，先检查插件管理里的 bundle 状态；插件包名或配置项随新版本变化时，更新 `presets/naiwa-crew/plugins.yml` 后重新生成
 

@@ -1,0 +1,41 @@
+name: release
+
+# 推一个 v* 标签就发 npm：git tag v0.3.1 && git push --tags
+# 需要仓库 secret：NPM_TOKEN（npmjs.com → Access Tokens → Automation）
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+
+      - name: 校验生成物与测试
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 scripts/build_preset.py --check
+          node --test tests/node.test.mjs
+
+      - name: 检查 NPM_TOKEN
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "仓库缺少 NPM_TOKEN secret，无法发布" >&2
+            exit 1
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: 发布到 npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

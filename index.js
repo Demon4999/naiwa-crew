@@ -12,7 +12,8 @@
  * keeps working when installed from a packed tarball or a linked directory.
  */
 
-import { readFile, readdir, stat } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 export const name = 'naiwa-crew-naiwa'
@@ -227,6 +228,138 @@ function integer(value, fallback, min, max) {
   return Math.max(min, Math.min(max, Math.trunc(parsed)))
 }
 
+function shellCommand(command, timeoutMs) {
+  const win = process.platform === 'win32'
+  const exe = win ? (process.env.ComSpec || 'cmd.exe') : '/bin/sh'
+  const args = win ? ['/d', '/s', '/c', command] : ['-c', command]
+  return new Promise((resolve) => {
+    const started = Date.now()
+    execFile(
+      exe,
+      args,
+      { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+      (error, stdout, stderr) => {
+        resolve({
+          code: error && typeof error.code === 'number' ? error.code : error ? 1 : 0,
+          stdout: stdout ?? '',
+          stderr: stderr ?? '',
+          ms: Date.now() - started,
+        })
+      },
+    )
+  })
+}
+
+function tail(text, lines) {
+  const all = text.replace(/\s+$/, '').split(/\r?\n/)
+  const kept = all.slice(-lines).join('\n')
+  return { tail: kept, droppedBytes: Math.max(0, text.length - kept.length) }
+}
+
+/**
+ * 一次往返完成「批量改文件 + 依次跑验证」。
+ *
+ * 存在意义只有一个：省往返。模型本来要「改三处 → 跑测试 → 看日志」，那是
+ * 四到八次工具往返，每次都要把整段上下文重发一遍；折叠成一次调用后，中间的
+ * diff 与完整日志留在本地，只把命中情况和命令尾部回灌上下文。
+ *
+ * 不适用于需要边看结果边决定下一步的场景——那时拆开单独调更好。
+ */
+export function applyAndCheckTool() {
+  return {
+    name: 'apply_and_check',
+    description:
+      '批量执行：先按顺序应用多处文本替换，再依次运行校验命令，只返回摘要（每处替换命中与否、每条命令的退出码与末尾输出行）。适合「改法已定、需要立刻验证」的场景，能替代多次 edit 加多次命令调用的往返。需要根据中间结果改变策略时不要用它。',
+    parameters: {
+      type: 'object',
+      properties: {
+        edits: {
+          type: 'array',
+          description: '按顺序应用的替换；每处必须与文件里的原文逐字一致',
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: '文件路径，相对路径按会话工作目录解析' },
+              old_string: { type: 'string', description: '要被替换的原文' },
+              new_string: { type: 'string', description: '替换成的文本，空字符串表示删除' },
+              replace_all: { type: 'boolean', description: '是否替换全部匹配，默认只替换第一处' },
+            },
+            required: ['path', 'old_string', 'new_string'],
+            additionalProperties: false,
+          },
+        },
+        commands: {
+          type: 'array',
+          description: '替换完成后依次运行的命令；任一非零退出即停止后续命令',
+          items: { type: 'string' },
+        },
+        tail_lines: { type: 'integer', description: '每条命令保留末尾多少行输出（1–80，默认 20）' },
+        timeout_ms: { type: 'integer', description: '单条命令超时毫秒（1000–600000，默认 120000）' },
+      },
+      required: ['edits'],
+      additionalProperties: false,
+    },
+    output: jsonOutput,
+    isConcurrencySafe: () => false,
+    async execute(args, exec) {
+      const cwd = sessionCwd(exec)
+      const keep = integer(args.tail_lines, 20, 1, 80)
+      const timeoutMs = integer(args.timeout_ms, 120000, 1000, 600000)
+      const edits = Array.isArray(args.edits) ? args.edits : []
+      const commands = Array.isArray(args.commands) ? args.commands : []
+      if (edits.length === 0) throw new Error('edits 不能为空')
+      if (edits.length > 50) throw new Error('一次最多 50 处替换，请拆开')
+
+      const applied = []
+      for (const edit of edits) {
+        const rel = typeof edit.path === 'string' ? edit.path.trim() : ''
+        if (!rel) throw new Error('edits[].path 必须是非空字符串')
+        if (typeof edit.old_string !== 'string' || edit.old_string === '') {
+          throw new Error(`edits[${rel}] 的 old_string 必须是非空字符串`)
+        }
+        const file = path.resolve(cwd, rel)
+        const before = await readFile(file, 'utf8')
+        const hits = before.split(edit.old_string).length - 1
+        if (hits === 0) {
+          applied.push({ path: file, hits: 0, ok: false, note: '原文未命中，文件未改动' })
+          continue
+        }
+        const after = edit.replace_all
+          ? before.split(edit.old_string).join(edit.new_string)
+          : before.replace(edit.old_string, edit.new_string)
+        await writeFile(file, after, 'utf8')
+        applied.push({ path: file, hits, ok: true })
+      }
+
+      const results = []
+      let stopped = false
+      for (const command of commands) {
+        if (typeof command !== 'string' || !command.trim()) continue
+        const run = await shellCommand(command, timeoutMs)
+        const out = tail(`${run.stdout}${run.stderr ? `\n${run.stderr}` : ''}`, keep)
+        results.push({
+          command,
+          exit: run.code,
+          ms: run.ms,
+          output: out.tail,
+          droppedBytes: out.droppedBytes,
+        })
+        if (run.code !== 0) {
+          stopped = true
+          break
+        }
+      }
+
+      return {
+        edits: applied,
+        commands: results,
+        stopped,
+        skippedCommands: stopped ? commands.length - results.length : 0,
+      }
+    },
+  }
+}
+
 const jsonOutput = {
   schema: { type: 'object', additionalProperties: true },
   render(_args, value) {
@@ -295,7 +428,7 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'skill', 'get_goal', 'create_goal', 'update_goal', 'todo_write', 'exit_plan_mode',
   'subagent', 'subagent_fork', 'ask_user_question',
   'web_search', 'web_fetch',
-  'project_scan', 'code_outline',
+  'project_scan', 'code_outline', 'apply_and_check',
 ]
 
 function keepPattern(pattern) {
@@ -390,4 +523,5 @@ export function apply(ctx, config = {}) {
   installToolScope(ctx, config)
   ctx.tools.register(projectScanTool())
   ctx.tools.register(codeOutlineTool())
+  ctx.tools.register(applyAndCheckTool())
 }

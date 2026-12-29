@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
 import {
   apply,
+  applyAndCheckTool,
   codeOutline,
   DEFAULT_ALLOWED_TOOLS,
   detectStack,
@@ -180,7 +181,7 @@ test('apply installs per-Agent scoping and registers the two helper tools', () =
     effect: () => {},
   }
   apply(ctx)
-  assert.deepEqual(registered.map((tool) => tool.name), ['project_scan', 'code_outline'])
+  assert.deepEqual(registered.map((tool) => tool.name), ['project_scan', 'code_outline', 'apply_and_check'])
   assert.equal(typeof listeners.get('agent/created'), 'function')
   assert.equal(DEFAULT_ALLOWED_TOOLS.includes('read'), true)
   const agent = { ctx: { tools: { restrict: (filter) => { calls.push(filter); return () => {} } } } }
@@ -188,4 +189,60 @@ test('apply installs per-Agent scoping and registers the two helper tools', () =
   assert.deepEqual(calls[0].allow, ['read'])
   assert.equal(projectScanTool().name, 'project_scan')
   assert.equal(projectScanTool().isConcurrencySafe({}), true)
+})
+
+function execIn(cwd) {
+  return { agent: { session: { header: { cwd } } } }
+}
+
+test('apply_and_check applies edits in order and reports command summaries', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'a.txt'), 'foo\nbar\nfoo\n')
+    const tool = applyAndCheckTool()
+    const result = await tool.execute(
+      {
+        edits: [{ path: 'a.txt', old_string: 'foo', new_string: 'baz' }],
+        commands: ['node -v'],
+        tail_lines: 5,
+      },
+      execIn(root),
+    )
+    assert.equal(result.edits.length, 1)
+    assert.equal(result.edits[0].hits, 2)
+    assert.equal(result.edits[0].ok, true)
+    assert.equal(result.commands[0].exit, 0)
+    assert.equal(result.stopped, false)
+    const body = await readFile(path.join(root, 'a.txt'), 'utf8')
+    assert.equal(body, 'baz\nbar\nfoo\n', '默认只替换第一处')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('apply_and_check stops after a failing command and flags misses', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'b.txt'), 'hello\n')
+    const tool = applyAndCheckTool()
+    const result = await tool.execute(
+      {
+        edits: [
+          { path: 'b.txt', old_string: 'hello', new_string: 'hi', replace_all: true },
+          { path: 'b.txt', old_string: '不存在的原文', new_string: 'x' },
+        ],
+        commands: ['node --flag-that-does-not-exist', 'node -v'],
+      },
+      execIn(root),
+    )
+    assert.equal(result.edits[0].ok, true)
+    assert.equal(result.edits[1].ok, false)
+    assert.equal(result.edits[1].hits, 0)
+    assert.equal(result.commands.length, 1, '失败后不再跑后续命令')
+    assert.notEqual(result.commands[0].exit, 0)
+    assert.equal(result.stopped, true)
+    assert.equal(result.skippedCommands, 1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

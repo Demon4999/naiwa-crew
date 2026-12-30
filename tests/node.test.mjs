@@ -249,6 +249,51 @@ test('apply_and_check edits by line number: replace, insert, and skip drifted ra
   }
 })
 
+test('apply_and_check applies same-file line edits bottom-up and writes once', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'd.txt'), 'a\nb\nc\nd\ne\n')
+    const tool = applyAndCheckTool()
+    const result = await tool.execute(
+      {
+        edits: [
+          { path: 'd.txt', start_line: 2, end_line: 2, new_string: 'B1\nB2\nB3' },
+          { path: 'd.txt', start_line: 4, end_line: 4, new_string: 'D' },
+        ],
+      },
+      execIn(root),
+    )
+    assert.deepEqual(result.edits.map((edit) => edit.ok), [true, true])
+    const body = await readFile(path.join(root, 'd.txt'), 'utf8')
+    assert.equal(body, 'a\nB1\nB2\nB3\nc\nD\ne\n', '行号以原文件为准，倒序应用避免漂移')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('apply_and_check rejects mixing line and text modes in one file', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'e.txt'), 'x\ny\n')
+    const tool = applyAndCheckTool()
+    await assert.rejects(
+      () =>
+        tool.execute(
+          {
+            edits: [
+              { path: 'e.txt', start_line: 1, end_line: 1, new_string: 'X' },
+              { path: 'e.txt', old_string: 'y', new_string: 'Y' },
+            ],
+          },
+          execIn(root),
+        ),
+      /不要混用/,
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('apply_and_check stops after a failing command and flags misses', async () => {
   const root = await fixture()
   try {

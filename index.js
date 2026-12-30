@@ -269,7 +269,7 @@ export function applyAndCheckTool() {
   return {
     name: 'apply_and_check',
     description:
-      '批量执行：按顺序应用多处改动，再依次运行校验命令，只返回摘要。改动可用两种写法——按行替换（给 start_line/end_line + 替换后片段，推荐，比贴整段原文省很多 token）或按原文替换（给 old_string）。行号取自 read 输出的行号；同一批里多个改动按顺序生效，后面的行号要按前面的改动量自行调整，或用 expect 校验。任一命令非零退出即停止后续。适合「改法已定、需要立刻验证」的场景；需要根据中间结果改变策略时不要用它。',
+      '批量执行：按顺序应用多处改动，再依次运行校验命令，只返回摘要。改动两种写法——按行替换（给 start_line/end_line + 替换后片段，推荐，比贴整段原文省很多 token）或按原文替换（给 old_string）。按行模式下所有行号都以**改动前的原文件**为准，同一文件内的多处改动会自动倒序应用，不必自己折算行数变化；给 expect 片段可在行号漂移时跳过而非改坏文件。同一文件不要混用两种模式。任一命令非零退出即停止后续。适合「改法已定、需要立刻验证」的场景；需要根据中间结果改变策略时不要用它。',
     parameters: {
       type: 'object',
       properties: {
@@ -320,50 +320,72 @@ export function applyAndCheckTool() {
       if (edits.length === 0) throw new Error('edits 不能为空')
       if (edits.length > 50) throw new Error('一次最多 50 处替换，请拆开')
 
-      const applied = []
-      for (const edit of edits) {
+      const editResults = []
+      const byFile = new Map()
+      for (let index = 0; index < edits.length; index += 1) {
+        const edit = edits[index]
         const rel = typeof edit.path === 'string' ? edit.path.trim() : ''
         if (!rel) throw new Error('edits[].path 必须是非空字符串')
         const file = path.resolve(cwd, rel)
-        const before = await readFile(file, 'utf8')
-
-        if (Number.isInteger(edit.start_line)) {
-          const lines = before.split('\n')
-          const start = edit.start_line
-          const end = Number.isInteger(edit.end_line) ? edit.end_line : start
-          const from = Math.max(end, start - 1)
-          if (start < 1) throw new Error(`edits[${rel}] 的 start_line 必须大于等于 1`)
-          if (end < start - 1) throw new Error(`edits[${rel}] 的 end_line 不能小于 start_line - 1`)
-          if (start > lines.length + 1) {
-            applied.push({ path: file, mode: 'lines', ok: false, note: `文件共 ${lines.length} 行，起始行 ${start} 越界，未改动` })
-            continue
-          }
-          const slice = lines.slice(start - 1, from).join('\n')
-          if (typeof edit.expect === 'string' && edit.expect.trim() !== '' && !slice.includes(edit.expect)) {
-            applied.push({ path: file, mode: 'lines', ok: false, note: `第 ${start}-${end} 行没有 expect 片段，行号可能已漂移，已跳过` })
-            continue
-          }
-          const insert = edit.new_string === '' ? [] : String(edit.new_string).split('\n')
-          const next = [...lines.slice(0, start - 1), ...insert, ...lines.slice(from)]
-          await writeFile(file, next.join('\n'), 'utf8')
-          applied.push({ path: file, mode: 'lines', ok: true, replaced: `${start}-${end}`, lines: insert.length })
-          continue
-        }
-
-        if (typeof edit.old_string !== 'string' || edit.old_string === '') {
+        const isLine = Number.isInteger(edit.start_line)
+        if (!isLine && (typeof edit.old_string !== 'string' || edit.old_string === '')) {
           throw new Error(`edits[${rel}] 需要 start_line 或非空 old_string`)
         }
-        const hits = before.split(edit.old_string).length - 1
-        if (hits === 0) {
-          applied.push({ path: file, mode: 'text', hits: 0, ok: false, note: '原文未命中，文件未改动' })
-          continue
+        if (!byFile.has(file)) byFile.set(file, { rel, line: [], text: [] })
+        const bucket = byFile.get(file)
+        if (isLine) {
+          const start = edit.start_line
+          const end = Number.isInteger(edit.end_line) ? edit.end_line : start
+          if (start < 1) throw new Error(`edits[${rel}] 的 start_line 必须大于等于 1`)
+          if (end < start - 1) throw new Error(`edits[${rel}] 的 end_line 不能小于 start_line - 1`)
+          bucket.line.push({ index, edit, start, end, from: Math.max(end, start - 1) })
+        } else {
+          bucket.text.push({ index, edit })
         }
-        const after = edit.replace_all
-          ? before.split(edit.old_string).join(edit.new_string)
-          : before.replace(edit.old_string, edit.new_string)
-        await writeFile(file, after, 'utf8')
-        applied.push({ path: file, mode: 'text', hits, ok: true })
       }
+
+      for (const [file, bucket] of byFile) {
+        if (bucket.line.length > 0 && bucket.text.length > 0) {
+          throw new Error(`edits[${bucket.rel}] 同一文件里不要混用按行与按原文两种模式，统一成一种`)
+        }
+        const before = await readFile(file, 'utf8')
+        let content = before
+
+        if (bucket.text.length > 0) {
+          for (const { index, edit } of bucket.text) {
+            const hits = content.split(edit.old_string).length - 1
+            if (hits === 0) {
+              editResults[index] = { path: file, mode: 'text', hits: 0, ok: false, note: '原文未命中，文件未改动' }
+              continue
+            }
+            content = edit.replace_all
+              ? content.split(edit.old_string).join(edit.new_string)
+              : content.replace(edit.old_string, edit.new_string)
+            editResults[index] = { path: file, mode: 'text', hits, ok: true }
+          }
+        } else {
+          let lines = before.split('\n')
+          const ordered = [...bucket.line].sort((a, b) => b.start - a.start)
+          for (const { index, edit, start, end, from } of ordered) {
+            if (start > lines.length + 1) {
+              editResults[index] = { path: file, mode: 'lines', ok: false, note: `文件共 ${lines.length} 行，起始行 ${start} 越界，未改动` }
+              continue
+            }
+            const slice = lines.slice(start - 1, from).join('\n')
+            if (typeof edit.expect === 'string' && edit.expect.trim() !== '' && !slice.includes(edit.expect)) {
+              editResults[index] = { path: file, mode: 'lines', ok: false, note: `第 ${start}-${end} 行没有 expect 片段，行号可能已漂移，已跳过` }
+              continue
+            }
+            const insert = edit.new_string === '' ? [] : String(edit.new_string).split('\n')
+            lines = [...lines.slice(0, start - 1), ...insert, ...lines.slice(from)]
+            editResults[index] = { path: file, mode: 'lines', ok: true, replaced: `${start}-${end}`, lines: insert.length }
+          }
+          content = lines.join('\n')
+        }
+
+        if (content !== before) await writeFile(file, content, 'utf8')
+      }
+      const applied = editResults.filter(Boolean)
 
       const results = []
       let stopped = false

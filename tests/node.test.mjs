@@ -220,6 +220,35 @@ test('apply_and_check applies edits in order and reports command summaries', asy
   }
 })
 
+test('apply_and_check edits by line number: replace, insert, and skip drifted ranges', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'c.txt'), 'one\ntwo\nthree\nfour\n')
+    const tool = applyAndCheckTool()
+    const result = await tool.execute(
+      {
+        edits: [
+          { path: 'c.txt', start_line: 2, end_line: 2, new_string: 'TWO' },
+          { path: 'c.txt', start_line: 4, end_line: 4, new_string: 'FOUR-A\nFOUR-B' },
+          { path: 'c.txt', start_line: 1, end_line: 1, new_string: 'zero', expect: 'one' },
+          { path: 'c.txt', start_line: 1, end_line: 1, new_string: 'oops', expect: '不存在的片段' },
+          { path: 'c.txt', start_line: 99, end_line: 99, new_string: 'x' },
+        ],
+      },
+      execIn(root),
+    )
+    assert.deepEqual(result.edits.map((edit) => edit.ok), [true, true, true, false, false])
+    assert.equal(result.edits[0].mode, 'lines')
+    assert.equal(result.edits[0].replaced, '2-2')
+    assert.equal(result.edits[3].ok, false, 'expect 不匹配时跳过')
+    assert.equal(result.edits[4].ok, false, '越界行号跳过')
+    const body = await readFile(path.join(root, 'c.txt'), 'utf8')
+    assert.equal(body, 'zero\nTWO\nthree\nFOUR-A\nFOUR-B\n')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('apply_and_check stops after a failing command and flags misses', async () => {
   const root = await fixture()
   try {

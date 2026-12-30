@@ -269,22 +269,32 @@ export function applyAndCheckTool() {
   return {
     name: 'apply_and_check',
     description:
-      '批量执行：先按顺序应用多处文本替换，再依次运行校验命令，只返回摘要（每处替换命中与否、每条命令的退出码与末尾输出行）。适合「改法已定、需要立刻验证」的场景，能替代多次 edit 加多次命令调用的往返。需要根据中间结果改变策略时不要用它。',
+      '批量执行：按顺序应用多处改动，再依次运行校验命令，只返回摘要。改动可用两种写法——按行替换（给 start_line/end_line + 替换后片段，推荐，比贴整段原文省很多 token）或按原文替换（给 old_string）。行号取自 read 输出的行号；同一批里多个改动按顺序生效，后面的行号要按前面的改动量自行调整，或用 expect 校验。任一命令非零退出即停止后续。适合「改法已定、需要立刻验证」的场景；需要根据中间结果改变策略时不要用它。',
     parameters: {
       type: 'object',
       properties: {
         edits: {
           type: 'array',
-          description: '按顺序应用的替换；每处必须与文件里的原文逐字一致',
+          description:
+            '按顺序应用的改动。每个元素二选一：按行替换（给 start_line/end_line，推荐，省 token）或按原文替换（给 old_string）。',
           items: {
             type: 'object',
             properties: {
               path: { type: 'string', description: '文件路径，相对路径按会话工作目录解析' },
-              old_string: { type: 'string', description: '要被替换的原文' },
+              start_line: { type: 'integer', description: '按行模式：起始行号，1 起算，与 read 输出的行号一致' },
+              end_line: {
+                type: 'integer',
+                description: '按行模式：结束行号（含）。等于 start_line - 1 表示在该行前插入，不删除任何行',
+              },
               new_string: { type: 'string', description: '替换成的文本，空字符串表示删除' },
-              replace_all: { type: 'boolean', description: '是否替换全部匹配，默认只替换第一处' },
+              expect: {
+                type: 'string',
+                description: '按行模式可选：被替换区间里必须出现的片段，用于确认行号没漂；不匹配则跳过该处',
+              },
+              old_string: { type: 'string', description: '按原文模式：要被替换的原文' },
+              replace_all: { type: 'boolean', description: '按原文模式：是否替换全部匹配，默认只替换第一处' },
             },
-            required: ['path', 'old_string', 'new_string'],
+            required: ['path', 'new_string'],
             additionalProperties: false,
           },
         },
@@ -314,21 +324,45 @@ export function applyAndCheckTool() {
       for (const edit of edits) {
         const rel = typeof edit.path === 'string' ? edit.path.trim() : ''
         if (!rel) throw new Error('edits[].path 必须是非空字符串')
-        if (typeof edit.old_string !== 'string' || edit.old_string === '') {
-          throw new Error(`edits[${rel}] 的 old_string 必须是非空字符串`)
-        }
         const file = path.resolve(cwd, rel)
         const before = await readFile(file, 'utf8')
+
+        if (Number.isInteger(edit.start_line)) {
+          const lines = before.split('\n')
+          const start = edit.start_line
+          const end = Number.isInteger(edit.end_line) ? edit.end_line : start
+          const from = Math.max(end, start - 1)
+          if (start < 1) throw new Error(`edits[${rel}] 的 start_line 必须大于等于 1`)
+          if (end < start - 1) throw new Error(`edits[${rel}] 的 end_line 不能小于 start_line - 1`)
+          if (start > lines.length + 1) {
+            applied.push({ path: file, mode: 'lines', ok: false, note: `文件共 ${lines.length} 行，起始行 ${start} 越界，未改动` })
+            continue
+          }
+          const slice = lines.slice(start - 1, from).join('\n')
+          if (typeof edit.expect === 'string' && edit.expect.trim() !== '' && !slice.includes(edit.expect)) {
+            applied.push({ path: file, mode: 'lines', ok: false, note: `第 ${start}-${end} 行没有 expect 片段，行号可能已漂移，已跳过` })
+            continue
+          }
+          const insert = edit.new_string === '' ? [] : String(edit.new_string).split('\n')
+          const next = [...lines.slice(0, start - 1), ...insert, ...lines.slice(from)]
+          await writeFile(file, next.join('\n'), 'utf8')
+          applied.push({ path: file, mode: 'lines', ok: true, replaced: `${start}-${end}`, lines: insert.length })
+          continue
+        }
+
+        if (typeof edit.old_string !== 'string' || edit.old_string === '') {
+          throw new Error(`edits[${rel}] 需要 start_line 或非空 old_string`)
+        }
         const hits = before.split(edit.old_string).length - 1
         if (hits === 0) {
-          applied.push({ path: file, hits: 0, ok: false, note: '原文未命中，文件未改动' })
+          applied.push({ path: file, mode: 'text', hits: 0, ok: false, note: '原文未命中，文件未改动' })
           continue
         }
         const after = edit.replace_all
           ? before.split(edit.old_string).join(edit.new_string)
           : before.replace(edit.old_string, edit.new_string)
         await writeFile(file, after, 'utf8')
-        applied.push({ path: file, hits, ok: true })
+        applied.push({ path: file, mode: 'text', hits, ok: true })
       }
 
       const results = []

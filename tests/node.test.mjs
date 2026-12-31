@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -9,8 +10,11 @@ import {
   applyAndCheckTool,
   codeOutline,
   DEFAULT_ALLOWED_TOOLS,
+  detectChecks,
   detectStack,
+  finishGateTool,
   installToolScope,
+  isTempArtifact,
   projectScanTool,
   scanProject,
 } from '../index.js'
@@ -181,7 +185,7 @@ test('apply installs per-Agent scoping and registers the two helper tools', () =
     effect: () => {},
   }
   apply(ctx)
-  assert.deepEqual(registered.map((tool) => tool.name), ['project_scan', 'code_outline', 'apply_and_check'])
+  assert.deepEqual(registered.map((tool) => tool.name), ['project_scan', 'code_outline', 'apply_and_check', 'finish_gate'])
   assert.equal(typeof listeners.get('agent/created'), 'function')
   assert.equal(DEFAULT_ALLOWED_TOOLS.includes('read'), true)
   const agent = { ctx: { tools: { restrict: (filter) => { calls.push(filter); return () => {} } } } }
@@ -316,6 +320,57 @@ test('apply_and_check stops after a failing command and flags misses', async () 
     assert.notEqual(result.commands[0].exit, 0)
     assert.equal(result.stopped, true)
     assert.equal(result.skippedCommands, 1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('finish_gate runs checks, cleans untracked temp files, and lists new files', async () => {
+  const root = await fixture()
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: root })
+    await writeFile(path.join(root, 'keep.txt'), 'ok')
+    await writeFile(path.join(root, 'newfile.md'), 'doc')
+    await writeFile(path.join(root, 'debug.log'), 'noise')
+    await writeFile(path.join(root, 'out.tmp'), 'noise')
+    const tool = finishGateTool()
+    const result = await tool.execute({ commands: ['node -v'] }, execIn(root))
+    assert.equal(result.passed, true)
+    assert.equal(result.git, true)
+    assert.deepEqual(result.cleaned.map((item) => item.path).sort(), ['debug.log', 'out.tmp'])
+    assert.deepEqual(result.untracked.sort(), ['keep.txt', 'newfile.md'])
+    await assert.rejects(stat(path.join(root, 'out.tmp')), '临时文件应被删除')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('finish_gate reports failed checks and cleans temp files outside git', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'a.tmp'), 'x')
+    await writeFile(path.join(root, 'note.bak'), 'x')
+    const tool = finishGateTool()
+    const result = await tool.execute({ commands: ['node --flag-that-does-not-exist'] }, execIn(root))
+    assert.equal(result.passed, false)
+    assert.equal(result.git, false)
+    assert.equal(result.cleaned.length, 2)
+    assert.equal(result.checks.length, 1)
+    assert.notEqual(result.checks[0].exit, 0)
+    await assert.rejects(stat(path.join(root, 'a.tmp')))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('detectChecks finds npm test and pytest markers; isTempArtifact matches temp names', async () => {
+  const root = await fixture()
+  try {
+    await writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }))
+    await mkdir(path.join(root, 'tests'))
+    assert.deepEqual(await detectChecks(root), ['npm test --silent', 'python -m pytest -q'])
+    assert.equal(isTempArtifact('a.log'), true)
+    assert.equal(isTempArtifact('a.js'), false)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

@@ -152,6 +152,9 @@ class BundlePatchTest(unittest.TestCase):
             [child["id"] for child in compaction["config"]],
             ["compaction-basic", "command-compact", "tool-result-pruner"],
         )
+        basic = next(child for child in compaction["config"] if child["id"] == "compaction-basic")
+        self.assertEqual(basic["config"]["thresholdRatio"], 0.85)
+        self.assertLess(basic["config"]["retainRatio"], basic["config"]["thresholdRatio"])
 
     def test_matches_shipped_standard_mode_when_dsh_is_available(self):
         install_dir = os.environ.get("DSH_INSTALL_DIR")

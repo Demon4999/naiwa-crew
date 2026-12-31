@@ -13,7 +13,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 export const name = 'naiwa-crew-naiwa'
@@ -228,7 +228,7 @@ function integer(value, fallback, min, max) {
   return Math.max(min, Math.min(max, Math.trunc(parsed)))
 }
 
-function shellCommand(command, timeoutMs) {
+function shellCommand(command, timeoutMs, cwd) {
   const win = process.platform === 'win32'
   const exe = win ? (process.env.ComSpec || 'cmd.exe') : '/bin/sh'
   const args = win ? ['/d', '/s', '/c', command] : ['-c', command]
@@ -237,7 +237,7 @@ function shellCommand(command, timeoutMs) {
     execFile(
       exe,
       args,
-      { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+      { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true, ...(cwd ? { cwd } : {}) },
       (error, stdout, stderr) => {
         resolve({
           code: error && typeof error.code === 'number' ? error.code : error ? 1 : 0,
@@ -391,7 +391,7 @@ export function applyAndCheckTool() {
       let stopped = false
       for (const command of commands) {
         if (typeof command !== 'string' || !command.trim()) continue
-        const run = await shellCommand(command, timeoutMs)
+        const run = await shellCommand(command, timeoutMs, cwd)
         const out = tail(`${run.stdout}${run.stderr ? `\n${run.stderr}` : ''}`, keep)
         results.push({
           command,
@@ -411,6 +411,194 @@ export function applyAndCheckTool() {
         commands: results,
         stopped,
         skippedCommands: stopped ? commands.length - results.length : 0,
+      }
+    },
+  }
+}
+
+const TEMP_SUFFIXES = ['.tmp', '.bak', '.orig', '.log', '.swp', '.swo']
+const TEMP_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
+
+export function isTempArtifact(name) {
+  if (TEMP_NAMES.has(name)) return true
+  if (name.endsWith('~')) return true
+  const lower = name.toLowerCase()
+  return TEMP_SUFFIXES.some((suffix) => lower.endsWith(suffix))
+}
+
+async function walkFiles(root, rel = '', depth = 0, out = []) {
+  if (depth > 6) return out
+  let dirents
+  try {
+    dirents = await readdir(path.join(root, rel), { withFileTypes: true })
+  } catch {
+    return out
+  }
+  for (const entry of dirents) {
+    const next = rel ? `${rel}/${entry.name}` : entry.name
+    if (entry.isDirectory()) {
+      if (IGNORE_DIRS.has(entry.name)) continue
+      await walkFiles(root, next, depth + 1, out)
+    } else if (entry.isFile()) {
+      out.push(next)
+    }
+  }
+  return out
+}
+
+async function untrackedFiles(root) {
+  const probe = await shellCommand('git rev-parse --is-inside-work-tree', 5000, root)
+  if (probe.code !== 0 || probe.stdout.trim() !== 'true') return null
+  const list = await shellCommand('git ls-files --others --exclude-standard', 10000, root)
+  if (list.code !== 0) return []
+  return list.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+}
+
+export async function detectChecks(root) {
+  const checks = []
+  try {
+    const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+    const test = pkg?.scripts?.test
+    if (typeof test === 'string' && test.trim() && !/no test specified/i.test(test)) checks.push('npm test --silent')
+  } catch {
+    // 没有或读不了 package.json 时继续探测其他栈。
+  }
+  let hasPytest = false
+  try {
+    await stat(path.join(root, 'pytest.ini'))
+    hasPytest = true
+  } catch {
+    // 继续看其他标记。
+  }
+  if (!hasPytest) {
+    try {
+      const pyproject = await readFile(path.join(root, 'pyproject.toml'), 'utf8')
+      if (pyproject.includes('pytest')) hasPytest = true
+    } catch {
+      // 无 pyproject.toml。
+    }
+  }
+  if (!hasPytest) {
+    try {
+      hasPytest = (await stat(path.join(root, 'tests'))).isDirectory()
+    } catch {
+      // 无 tests 目录。
+    }
+  }
+  if (hasPytest) checks.push('python -m pytest -q')
+  try {
+    await stat(path.join(root, 'Cargo.toml'))
+    checks.push('cargo test --quiet')
+  } catch {
+    // 非 Rust 项目。
+  }
+  try {
+    await stat(path.join(root, 'go.mod'))
+    checks.push('go test ./...')
+  } catch {
+    // 非 Go 项目。
+  }
+  return checks
+}
+
+/**
+ * 交付前的收尾闸门：跑验证 + 清理临时文件 + 列出未跟踪的新文件。
+ *
+ * 闸门的含义是「不过不许交」：验证失败时调用方应继续修，而不是把失败
+ * 当成结果汇报。清理只碰未被 git 跟踪的临时产物（.tmp/.bak/.orig/.log/
+ * .swp/*~ 等），不会删版本库里已有的文件。
+ */
+export function finishGateTool() {
+  return {
+    name: 'finish_gate',
+    description:
+      '交付前的收尾闸门。三步：①跑验证命令（不传 commands 则按项目类型自动探测 test/pytest/cargo/go）②清理本次产生的临时文件（.tmp/.bak/.orig/.log/.swp/*~ 等，仅未被 git 跟踪的）③列出未跟踪的新文件，提醒归位到项目既有目录结构。验证未通过（passed=false）时不要交付，先修到通过。',
+    parameters: {
+      type: 'object',
+      properties: {
+        commands: {
+          type: 'array',
+          description: '验证命令；不传则自动探测',
+          items: { type: 'string' },
+        },
+        cleanup: { type: 'boolean', description: '是否清理临时文件，默认 true' },
+        tail_lines: { type: 'integer', description: '每条命令保留末尾多少行输出（1–80，默认 20）' },
+        timeout_ms: { type: 'integer', description: '单条命令超时毫秒（1000–600000，默认 120000）' },
+      },
+      additionalProperties: false,
+    },
+    output: jsonOutput,
+    isConcurrencySafe: () => false,
+    async execute(args, exec) {
+      const cwd = sessionCwd(exec)
+      const keep = integer(args.tail_lines, 20, 1, 80)
+      const timeoutMs = integer(args.timeout_ms, 120000, 1000, 600000)
+      const cleanup = args.cleanup !== false
+      const explicit = Array.isArray(args.commands)
+        ? args.commands.filter((command) => typeof command === 'string' && command.trim())
+        : []
+      const toRun = explicit.length > 0 ? explicit : await detectChecks(cwd)
+
+      const checks = []
+      for (const command of toRun) {
+        const run = await shellCommand(command, timeoutMs, cwd)
+        const out = tail(`${run.stdout}${run.stderr ? `\n${run.stderr}` : ''}`, keep)
+        checks.push({
+          command,
+          exit: run.code,
+          ms: run.ms,
+          output: out.tail,
+          droppedBytes: out.droppedBytes,
+        })
+        if (run.code !== 0) break
+      }
+      const passed = checks.length > 0 && checks.every((check) => check.exit === 0)
+
+      const tracked = await untrackedFiles(cwd)
+      const cleaned = []
+      const untracked = []
+      const removeTemp = async (rel) => {
+        const file = path.resolve(cwd, rel)
+        try {
+          const info = await stat(file)
+          await unlink(file)
+          cleaned.push({ path: rel, bytes: info.size })
+        } catch {
+          // 文件在扫描后被移走或不可删，跳过。
+        }
+      }
+
+      if (tracked !== null) {
+        for (const rel of tracked) {
+          if (isTempArtifact(path.basename(rel))) {
+            if (cleanup) await removeTemp(rel)
+            else untracked.push(rel)
+          } else {
+            untracked.push(rel)
+          }
+        }
+      } else {
+        const all = await walkFiles(cwd)
+        for (const rel of all) {
+          if (!isTempArtifact(path.basename(rel))) continue
+          if (cleanup) await removeTemp(rel)
+          else untracked.push(rel)
+        }
+      }
+
+      return {
+        passed,
+        checks,
+        cleaned,
+        untracked: untracked.slice(0, 50),
+        untrackedTotal: untracked.length,
+        git: tracked !== null,
+        note:
+          checks.length === 0
+            ? '没有探测到验证命令，请显式传 commands'
+            : passed
+              ? '验证通过；未跟踪文件确认归位后再交付'
+              : '验证未通过，修到通过再交付',
       }
     },
   }
@@ -484,7 +672,7 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'skill', 'get_goal', 'create_goal', 'update_goal', 'todo_write', 'exit_plan_mode',
   'subagent', 'subagent_fork', 'ask_user_question',
   'web_search', 'web_fetch',
-  'project_scan', 'code_outline', 'apply_and_check',
+  'project_scan', 'code_outline', 'apply_and_check', 'finish_gate',
 ]
 
 function keepPattern(pattern) {
@@ -580,4 +768,5 @@ export function apply(ctx, config = {}) {
   ctx.tools.register(projectScanTool())
   ctx.tools.register(codeOutlineTool())
   ctx.tools.register(applyAndCheckTool())
+  ctx.tools.register(finishGateTool())
 }

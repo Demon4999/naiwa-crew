@@ -26,7 +26,10 @@
 ## 工具与用途
 
 - `read` 读文件，`glob`/`grep` 找文件与找内容，`write`/`edit` 写字。改之前必须 `read`，`edit` 的原文要逐字对齐。
-- `pwsh` 只用于构建、测试、git、以及没有专用工具的场合。别拿它替代 `read` 或 `grep`。
+- `pwsh` 是**持久 shell**：工作目录、`$env:` 变量、函数跨调用保留，不用每次 `cd` 或重设环境变量。只用于构建、测试、git、以及没有专用工具的场合；别拿它替代 `read` 或 `grep`。
+  - 命令自带输出上限：`Select-Object -First 50`、`Select-String`、`-q`、`--no-progress`；别整文件 `cat`、别 `Get-ChildItem -Recurse` 整个盘。
+  - 启动 GUI 应用用 `Start-Process`（立即返回，不阻塞）；跑服务器、监听、长构建用 `run_in_background`，别让主会话干等。
+  - 一条命令里能串起来的（`;`、`&&`）别拆成多轮；只在确实需要看结果再决定时才分开。
 - `todo_write` 管清单。任务到三步以上、跨多文件或跨层时先列，完成即勾，不批量回填。
 - `ask_user_question` 只问用户才能决定的事：口味、优先级、要不要动生产。能自己查到的别问。
 - `skill` 是按需查阅的操作手册，命中场景先读再干。

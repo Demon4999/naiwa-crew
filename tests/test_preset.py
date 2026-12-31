@@ -118,10 +118,17 @@ class BundlePatchTest(unittest.TestCase):
     def test_platform_disabled_expressions_preserved(self):
         plugins = self.doc[0]["insert"][0]["config"]["plugins"]
         by_id = {row["id"]: row for row in plugins}
-        self.assertIsInstance(by_id["tool-bash"]["disabled"], bp.JsExpr)
-        self.assertEqual(by_id["tool-bash"]["disabled"].expr, "process.platform === 'win32'")
-        self.assertIsInstance(by_id["tool-pwsh"]["disabled"], bp.JsExpr)
-        self.assertEqual(by_id["tool-pwsh"]["disabled"].expr, "process.platform !== 'win32'")
+        shell_group = by_id["persistent-shell"]
+        self.assertTrue(shell_group["group"])
+        self.assertEqual(shell_group["isolate"], {"terminals": True})
+        children = {row["id"]: row for row in shell_group["config"]}
+        for shell_id in ("terminal-bash", "persistent-bash"):
+            self.assertIsInstance(children[shell_id]["disabled"], bp.JsExpr)
+            self.assertEqual(children[shell_id]["disabled"].expr, "process.platform === 'win32'")
+        for shell_id in ("terminal-pwsh", "persistent-pwsh"):
+            self.assertIsInstance(children[shell_id]["disabled"], bp.JsExpr)
+            self.assertEqual(children[shell_id]["disabled"].expr, "process.platform !== 'win32'")
+        self.assertEqual(children["terminal-pwsh"]["config"]["shellDialect"], "pwsh")
         skill_dirs = by_id["skill-filesystem"]["config"]["customSkillDirs"]
         self.assertIsInstance(skill_dirs[0], bp.JsExpr)
         self.assertIn("@deepseek-ai/dsh-agent-preset/package.json", skill_dirs[0].expr)

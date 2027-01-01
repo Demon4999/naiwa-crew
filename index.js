@@ -693,9 +693,23 @@ export function installToolScope(ctx, config = {}) {
     .map(keepPattern)
   const states = new Map()
 
-  const inspect = () => {
+  // 新版 ToolRuntime 没有 getAll()：能限制的继承工具名要从该 Agent 的视图里取。
+  // view(agent).restrictableNames 含被现有掩码挡掉的全局工具，工具晚注册时
+  // 也能在 tools/change 后重新放行；schemas()/getAll() 仅作旧版兜底。
+  const inspect = (agent) => {
+    const tools = agent?.ctx?.tools
     try {
-      return ctx.tools.getAll().map((definition) => definition.name)
+      const view = typeof tools?.view === 'function' ? tools.view(agent) : undefined
+      if (view?.restrictableNames instanceof Set) return [...view.restrictableNames]
+    } catch {}
+    try {
+      if (typeof tools?.schemas === 'function') {
+        return tools.schemas(agent).map((schema) => schema?.name).filter((name) => typeof name === 'string')
+      }
+    } catch {}
+    try {
+      const all = typeof tools?.getAll === 'function' ? tools.getAll() : ctx.tools.getAll()
+      return all.map((definition) => definition?.name).filter((name) => typeof name === 'string')
     } catch {
       return []
     }
@@ -703,9 +717,17 @@ export function installToolScope(ctx, config = {}) {
 
   const sync = (agent) => {
     if (!agent?.ctx?.tools?.restrict) return
-    const desired = inspect().filter((name) => allowed.has(name) || keep.some((match) => match(name)))
-    const key = desired.join('\u0000')
+    const desired = inspect(agent).filter((name) => allowed.has(name) || keep.some((match) => match(name)))
     const previous = states.get(agent)
+    // 空 allow 会把所有继承工具都藏掉；名单没命中任何工具时宁可不装掩码。
+    if (desired.length === 0) {
+      if (previous) {
+        states.delete(agent)
+        previous.lift?.()
+      }
+      return
+    }
+    const key = desired.join('\u0000')
     if (previous?.key === key) return
     // Publish the new state before lifting the old restriction: both actions
     // emit tools/change, and the re-entrant sync must see the current key.

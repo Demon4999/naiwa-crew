@@ -125,9 +125,7 @@ test('installToolScope allow-lists per Agent, keeps configured inherited tools, 
   const listeners = new Map()
   const cleanups = []
   const ctx = {
-    tools: {
-      getAll: () => available,
-    },
+    tools: {},
     on: (event, handler) => listeners.set(event, handler),
     get: () => ({ list: () => [] }),
     effect: (fn) => cleanups.push(fn()),
@@ -135,6 +133,7 @@ test('installToolScope allow-lists per Agent, keeps configured inherited tools, 
   const agent = {
     ctx: {
       tools: {
+        view: () => ({ restrictableNames: new Set(available.map((definition) => definition.name)) }),
         restrict: (filter) => {
           calls.push(filter)
           return () => lifts.push(calls.at(-1)?.allow)
@@ -173,7 +172,6 @@ test('apply installs per-Agent scoping and registers the two helper tools', () =
   const listeners = new Map()
   const ctx = {
     tools: {
-      getAll: () => [{ name: 'read' }, { name: 'foreign_tool' }],
       register: (tool) => {
         events.push(['register', tool.name])
         registered.push(tool)
@@ -188,11 +186,51 @@ test('apply installs per-Agent scoping and registers the two helper tools', () =
   assert.deepEqual(registered.map((tool) => tool.name), ['project_scan', 'code_outline', 'apply_and_check', 'finish_gate'])
   assert.equal(typeof listeners.get('agent/created'), 'function')
   assert.equal(DEFAULT_ALLOWED_TOOLS.includes('read'), true)
-  const agent = { ctx: { tools: { restrict: (filter) => { calls.push(filter); return () => {} } } } }
+  const agent = {
+    ctx: {
+      tools: {
+        view: () => ({ restrictableNames: new Set(['read', 'foreign_tool']) }),
+        restrict: (filter) => { calls.push(filter); return () => {} },
+      },
+    },
+  }
   listeners.get('agent/created')({ agent })
   assert.deepEqual(calls[0].allow, ['read'])
   assert.equal(projectScanTool().name, 'project_scan')
   assert.equal(projectScanTool().isConcurrencySafe({}), true)
+})
+
+test('installToolScope falls back to schemas() and skips an empty allow-list', () => {
+  const calls = []
+  const listeners = new Map()
+  const ctx = {
+    tools: {},
+    on: (event, handler) => listeners.set(event, handler),
+    get: () => ({ list: () => [] }),
+    effect: () => {},
+  }
+  const agent = {
+    ctx: {
+      tools: {
+        schemas: () => [{ name: 'read' }, { name: 'unknown_tool' }],
+        restrict: (filter) => { calls.push(filter); return () => {} },
+      },
+    },
+  }
+  installToolScope(ctx, { allowedTools: ['read', 'missing'] })
+  listeners.get('agent/created')({ agent })
+  assert.deepEqual(calls[0].allow, ['read'])
+
+  const emptyAgent = {
+    ctx: {
+      tools: {
+        schemas: () => [{ name: 'other' }],
+        restrict: (filter) => { calls.push(filter); return () => {} },
+      },
+    },
+  }
+  listeners.get('agent/created')({ agent: emptyAgent })
+  assert.equal(calls.length, 1, 'an allow-list matching nothing must not install an empty mask')
 })
 
 function execIn(cwd) {

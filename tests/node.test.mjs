@@ -375,3 +375,14 @@ test('detectChecks finds npm test and pytest markers; isTempArtifact matches tem
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('client bundle is wired for the web module loader and renders mermaid', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.exports['./client'], './client.js')
+  assert.equal(pkg.dsh.client.platform, 'web')
+  assert.equal(pkg.files.includes('client.js'), true)
+  const src = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(src, /window\.__ModuleLoader__\.load\(/)
+  assert.match(src, /id:\s*'naiwa-crew'/)
+  assert.match(src, /mermaid/i)
+})

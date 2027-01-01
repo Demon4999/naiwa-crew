@@ -1,6 +1,6 @@
 {
   "name": "naiwa-crew",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "DSH agent bundle for the Naiwa Crew coding mode, plus an OpenAI/DeepSeek compatible coding-agent core.",
   "keywords": ["dsh", "deepseek", "coding-agent", "agent-preset", "ai-coding", "plugin"],
   "repository": { "type": "git", "url": "git+https://github.com/Demon4999/naiwa-crew.git" },
@@ -15,6 +15,7 @@
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -22,6 +23,7 @@
   "files": [
     "cordis.patch.yml",
     "index.js",
+    "client.js",
     "locale/*.json",
     "icon.svg",
     "docs",
@@ -40,6 +42,11 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
     }
   }
 }

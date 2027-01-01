@@ -262,6 +262,33 @@ test('installToolScope retries after dropping unknown names rejected by restrict
   assert.deepEqual(calls[1].allow, ['read'])
 })
 
+test('installToolScope reads getAll(agent) so preset-layer tools are seen', () => {
+  const calls = []
+  const seen = []
+  const listeners = new Map()
+  const ctx = {
+    tools: {},
+    on: (event, handler) => listeners.set(event, handler),
+    get: () => ({ list: () => [] }),
+    effect: () => {},
+  }
+  const agent = {
+    ctx: {
+      tools: {
+        getAll: (scope) => {
+          seen.push(scope)
+          return [{ name: 'read' }, { name: 'pwsh' }, { name: 'mcp__ashareapi__quote' }]
+        },
+        restrict: (filter) => { calls.push(filter); return () => {} },
+      },
+    },
+  }
+  installToolScope(ctx, { allowedTools: ['read', 'pwsh'] })
+  listeners.get('agent/created')({ agent })
+  assert.equal(seen[0], agent)
+  assert.deepEqual(calls[0].allow, ['read', 'pwsh'])
+})
+
 function execIn(cwd) {
   return { agent: { session: { header: { cwd } } } }
 }

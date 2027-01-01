@@ -704,18 +704,21 @@ export function installToolScope(ctx, config = {}) {
         if (view?.restrictableNames instanceof Set) return [...view.restrictableNames]
       } catch {}
     }
+    // 运行版 ToolsService：getAll(scope) 按 Agent 视图列出可见工具；
+    // 不传 scope 只读到全局层，预设自带的 read/edit/pwsh 不在里面。
     for (const tools of [ctx.tools, agent?.ctx?.tools]) {
       try {
-        if (typeof tools?.schemas === 'function') {
-          const names = tools.schemas(agent).map((schema) => schema?.name).filter((name) => typeof name === 'string')
+        if (typeof tools?.getAll === 'function') {
+          const names = tools.getAll(agent).map((definition) => definition?.name).filter((name) => typeof name === 'string')
           if (names.length > 0) return names
         }
       } catch {}
     }
     for (const tools of [ctx.tools, agent?.ctx?.tools]) {
       try {
-        if (typeof tools?.getAll === 'function') {
-          return tools.getAll().map((definition) => definition?.name).filter((name) => typeof name === 'string')
+        if (typeof tools?.schemas === 'function') {
+          const names = tools.schemas(agent).map((schema) => schema?.name).filter((name) => typeof name === 'string')
+          if (names.length > 0) return names
         }
       } catch {}
     }
@@ -744,7 +747,7 @@ export function installToolScope(ctx, config = {}) {
     try {
       state.lift = agent.ctx.tools.restrict({ allow: desired })
     } catch (error) {
-      // restrict 遇到非全局（Agent 本地层）工具名会整体拒绝；把这些名字剔掉再试一次。
+      // restrict 遇到非继承工具名会整体拒绝；把这些名字剔掉再试一次。
       const unknown = [...String(error?.message ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1])
       const pruned = unknown.length > 0 ? desired.filter((name) => !unknown.includes(name)) : desired
       if (pruned.length > 0 && pruned.length !== desired.length) {

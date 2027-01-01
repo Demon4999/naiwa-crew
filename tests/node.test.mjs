@@ -233,6 +233,35 @@ test('installToolScope falls back to schemas() and skips an empty allow-list', (
   assert.equal(calls.length, 1, 'an allow-list matching nothing must not install an empty mask')
 })
 
+test('installToolScope retries after dropping unknown names rejected by restrict()', () => {
+  const calls = []
+  const listeners = new Map()
+  const ctx = {
+    tools: {},
+    on: (event, handler) => listeners.set(event, handler),
+    get: () => ({ list: () => [] }),
+    effect: () => {},
+  }
+  const agent = {
+    ctx: {
+      tools: {
+        view: () => ({ restrictableNames: new Set(['read', 'subagent']) }),
+        restrict: (filter) => {
+          calls.push(filter)
+          if (filter.allow.includes('subagent')) {
+            throw new Error('tools.restrict() names unknown global tool "subagent"; known global tools: read')
+          }
+          return () => {}
+        },
+      },
+    },
+  }
+  installToolScope(ctx, { allowedTools: ['read', 'subagent'] })
+  listeners.get('agent/created')({ agent })
+  assert.deepEqual(calls[0].allow, ['read', 'subagent'])
+  assert.deepEqual(calls[1].allow, ['read'])
+})
+
 function execIn(cwd) {
   return { agent: { session: { header: { cwd } } } }
 }

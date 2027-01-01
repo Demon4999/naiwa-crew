@@ -123,6 +123,10 @@ class BundlePatchTest(unittest.TestCase):
         self.assertNotIn("persistent-shell", by_id)
         for shell_id in ("terminal-pwsh", "persistent-pwsh", "terminal-bash", "persistent-bash"):
             self.assertNotIn(shell_id, by_id)
+        self.assertEqual(by_id["tool-pwsh"]["name"], "@deepseek-ai/dsh-tool-pwsh")
+        self.assertEqual(by_id["tool-bash"]["name"], "@deepseek-ai/dsh-tool-bash")
+        self.assertEqual(by_id["tool-pwsh"]["disabled"].expr, "process.platform !== 'win32'")
+        self.assertEqual(by_id["tool-bash"]["disabled"].expr, "process.platform === 'win32'")
         skill_dirs = by_id["skill-filesystem"]["config"]["customSkillDirs"]
         self.assertIsInstance(skill_dirs[0], bp.JsExpr)
         self.assertIn("@deepseek-ai/dsh-agent-preset/package.json", skill_dirs[0].expr)

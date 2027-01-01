@@ -17,8 +17,14 @@
   name: '@deepseek-ai/dsh-time-context'
   disabled: true
 # 持久 PTY shell 在 Windows ACL 沙箱（workspace-write）下启动即退出
-# （"PTY shell exited during startup"），因此不再自带 persistent-shell 组；
-# 改用 base 宿主层提供的非持久 pwsh / bash 工具（见 profile 的 pwsh-sandbox）。
+# （"PTY shell exited during startup"），因此改用非持久 pwsh / bash 工具。
+# 与 super-code 等预设一样在预设内声明工具行，执行器 shell 由宿主层提供。
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+  disabled: !!js process.platform === 'win32'
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+  disabled: !!js process.platform !== 'win32'
 - id: tool-fs
   name: '@deepseek-ai/dsh-tool-fs'
 - id: tool-fs-search

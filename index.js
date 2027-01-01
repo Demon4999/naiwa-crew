@@ -694,25 +694,32 @@ export function installToolScope(ctx, config = {}) {
   const states = new Map()
 
   // 新版 ToolRuntime 没有 getAll()：能限制的继承工具名要从该 Agent 的视图里取。
+  // 优先用插件上下文的 tools 服务（agent.ctx.tools 可能只是受限代理）；
   // view(agent).restrictableNames 含被现有掩码挡掉的全局工具，工具晚注册时
   // 也能在 tools/change 后重新放行；schemas()/getAll() 仅作旧版兜底。
   const inspect = (agent) => {
-    const tools = agent?.ctx?.tools
-    try {
-      const view = typeof tools?.view === 'function' ? tools.view(agent) : undefined
-      if (view?.restrictableNames instanceof Set) return [...view.restrictableNames]
-    } catch {}
-    try {
-      if (typeof tools?.schemas === 'function') {
-        return tools.schemas(agent).map((schema) => schema?.name).filter((name) => typeof name === 'string')
-      }
-    } catch {}
-    try {
-      const all = typeof tools?.getAll === 'function' ? tools.getAll() : ctx.tools.getAll()
-      return all.map((definition) => definition?.name).filter((name) => typeof name === 'string')
-    } catch {
-      return []
+    for (const tools of [ctx.tools, agent?.ctx?.tools]) {
+      try {
+        const view = typeof tools?.view === 'function' ? tools.view(agent) : undefined
+        if (view?.restrictableNames instanceof Set) return [...view.restrictableNames]
+      } catch {}
     }
+    for (const tools of [ctx.tools, agent?.ctx?.tools]) {
+      try {
+        if (typeof tools?.schemas === 'function') {
+          const names = tools.schemas(agent).map((schema) => schema?.name).filter((name) => typeof name === 'string')
+          if (names.length > 0) return names
+        }
+      } catch {}
+    }
+    for (const tools of [ctx.tools, agent?.ctx?.tools]) {
+      try {
+        if (typeof tools?.getAll === 'function') {
+          return tools.getAll().map((definition) => definition?.name).filter((name) => typeof name === 'string')
+        }
+      } catch {}
+    }
+    return []
   }
 
   const sync = (agent) => {
@@ -737,6 +744,19 @@ export function installToolScope(ctx, config = {}) {
     try {
       state.lift = agent.ctx.tools.restrict({ allow: desired })
     } catch (error) {
+      // restrict 遇到非全局（Agent 本地层）工具名会整体拒绝；把这些名字剔掉再试一次。
+      const unknown = [...String(error?.message ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1])
+      const pruned = unknown.length > 0 ? desired.filter((name) => !unknown.includes(name)) : desired
+      if (pruned.length > 0 && pruned.length !== desired.length) {
+        state.key = pruned.join('\u0000')
+        state.allowed = pruned
+        try {
+          state.lift = agent.ctx.tools.restrict({ allow: pruned })
+          return
+        } catch (retryError) {
+          error = retryError
+        }
+      }
       if (states.get(agent) === state) states.delete(agent)
       throw error
     }

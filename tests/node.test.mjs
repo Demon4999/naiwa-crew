@@ -385,4 +385,8 @@ test('client bundle is wired for the web module loader and renders mermaid', asy
   assert.match(src, /window\.__ModuleLoader__\.load\(/)
   assert.match(src, /id:\s*'naiwa-crew'/)
   assert.match(src, /mermaid/i)
+  assert.match(src, /ctrlKey/)
+  assert.match(src, /wheel/)
+  assert.match(src, /mousedown/)
+  assert.match(src, /compact/)
 })

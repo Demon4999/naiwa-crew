@@ -112,8 +112,9 @@
     - id: compaction-basic
       name: '@deepseek-ai/dsh-compaction-basic'
       config:
-        thresholdRatio: 0.85
+        thresholdRatio: 0.8
         retainRatio: 0.16
+        compactionRetries: 0
     - id: command-compact
       name: '@deepseek-ai/dsh-command-compact'
     - id: tool-result-pruner

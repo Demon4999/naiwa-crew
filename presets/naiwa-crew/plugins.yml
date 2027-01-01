@@ -16,49 +16,9 @@
 - id: time-context
   name: '@deepseek-ai/dsh-time-context'
   disabled: true
-- id: persistent-shell
-  name: cordis:group
-  group: true
-  isolate:
-    terminals: true
-  config:
-    - id: pty
-      name: '@deepseek-ai/dsh-terminal'
-    - id: terminal-bash
-      name: '@deepseek-ai/dsh-terminal-bash'
-      disabled: !!js process.platform === 'win32'
-      config:
-        timeoutMs: 300000
-    - id: persistent-bash
-      name: '@deepseek-ai/dsh-tool-bash-persistent'
-      disabled: !!js process.platform === 'win32'
-      config:
-        timeoutMs: 300000
-        description: |-
-          Run commands in a persistent bash shell.
-          * The command parameter does NOT need to be XML-escaped.
-          * State persists across calls: cwd, exported env vars, shell functions.
-          * You do not have internet access via this tool.
-          * Avoid commands that produce huge output; prefer grep/sed/head over cat.
-          * Run long-lived commands in the background, e.g. 'npm run dev &'.
-    - id: terminal-pwsh
-      name: '@deepseek-ai/dsh-terminal-bash'
-      disabled: !!js process.platform !== 'win32'
-      config:
-        shellDialect: pwsh
-        timeoutMs: 300000
-    - id: persistent-pwsh
-      name: '@deepseek-ai/dsh-tool-pwsh-persistent'
-      disabled: !!js process.platform !== 'win32'
-      config:
-        timeoutMs: 300000
-        description: |-
-          Run commands in a persistent PowerShell shell.
-          * The command parameter does NOT need to be XML-escaped.
-          * State persists across calls: cwd, $env: variables, functions.
-          * Use native Windows paths (C:\...) and $env:NAME; this is PowerShell, not bash.
-          * Avoid commands that produce huge output; use Select-Object -First N, Select-String, -q, --no-progress.
-          * Long-lived commands go to the background: Start-Process for GUI apps, run_in_background for servers/builds.
+# 持久 PTY shell 在 Windows ACL 沙箱（workspace-write）下启动即退出
+# （"PTY shell exited during startup"），因此不再自带 persistent-shell 组；
+# 改用 base 宿主层提供的非持久 pwsh / bash 工具（见 profile 的 pwsh-sandbox）。
 - id: tool-fs
   name: '@deepseek-ai/dsh-tool-fs'
 - id: tool-fs-search

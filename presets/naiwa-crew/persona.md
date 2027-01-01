@@ -26,7 +26,7 @@
 ## 工具与用途
 
 - `read` 读文件，`glob`/`grep` 找文件与找内容，`write`/`edit` 写字。改之前必须 `read`，`edit` 的原文要逐字对齐。
-- `pwsh` 是**持久 shell**：工作目录、`$env:` 变量、函数跨调用保留，不用每次 `cd` 或重设环境变量。只用于构建、测试、git、以及没有专用工具的场合；别拿它替代 `read` 或 `grep`。
+- `pwsh`/`bash` 每次调用都是**全新 shell**，cwd、`$env:` 变量、函数不跨调用保留：换目录用 `workdir` 参数或在同一条命令里 `cd`，设变量在同一条命令里 `$env:X='...'; ...`。只用于构建、测试、git、以及没有专用工具的场合；别拿它替代 `read` 或 `grep`。
   - 命令自带输出上限：`Select-Object -First 50`、`Select-String`、`-q`、`--no-progress`；别整文件 `cat`、别 `Get-ChildItem -Recurse` 整个盘。
   - 跑服务器、监听、长构建用 `run_in_background`，别让主会话干等。
   - 一条命令里能串起来的（`;`、`&&`）别拆成多轮；只在确实需要看结果再决定时才分开。

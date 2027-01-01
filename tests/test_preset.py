@@ -118,17 +118,11 @@ class BundlePatchTest(unittest.TestCase):
     def test_platform_disabled_expressions_preserved(self):
         plugins = self.doc[0]["insert"][0]["config"]["plugins"]
         by_id = {row["id"]: row for row in plugins}
-        shell_group = by_id["persistent-shell"]
-        self.assertTrue(shell_group["group"])
-        self.assertEqual(shell_group["isolate"], {"terminals": True})
-        children = {row["id"]: row for row in shell_group["config"]}
-        for shell_id in ("terminal-bash", "persistent-bash"):
-            self.assertIsInstance(children[shell_id]["disabled"], bp.JsExpr)
-            self.assertEqual(children[shell_id]["disabled"].expr, "process.platform === 'win32'")
-        for shell_id in ("terminal-pwsh", "persistent-pwsh"):
-            self.assertIsInstance(children[shell_id]["disabled"], bp.JsExpr)
-            self.assertEqual(children[shell_id]["disabled"].expr, "process.platform !== 'win32'")
-        self.assertEqual(children["terminal-pwsh"]["config"]["shellDialect"], "pwsh")
+        # 持久 PTY shell 在 Windows ACL 沙箱下启动即退出，组合里不再自带该组；
+        # pwsh / bash 工具由 base 宿主层提供。
+        self.assertNotIn("persistent-shell", by_id)
+        for shell_id in ("terminal-pwsh", "persistent-pwsh", "terminal-bash", "persistent-bash"):
+            self.assertNotIn(shell_id, by_id)
         skill_dirs = by_id["skill-filesystem"]["config"]["customSkillDirs"]
         self.assertIsInstance(skill_dirs[0], bp.JsExpr)
         self.assertIn("@deepseek-ai/dsh-agent-preset/package.json", skill_dirs[0].expr)

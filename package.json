@@ -1,6 +1,6 @@
 {
   "name": "naiwa-crew",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "DSH agent bundle for the Naiwa Crew coding mode, plus an OpenAI/DeepSeek compatible coding-agent core.",
   "keywords": ["dsh", "deepseek", "coding-agent", "agent-preset", "ai-coding", "plugin"],
   "repository": { "type": "git", "url": "git+https://github.com/Demon4999/naiwa-crew.git" },

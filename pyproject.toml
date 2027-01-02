@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsh-agent-kit"
+version = "0.3.0"
+description = "DSH bundle for the Naiwa Crew coding mode, plus an OpenAI/DeepSeek compatible coding-agent core"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["httpx>=0.27"]
+
+[project.optional-dependencies]
+dev = ["pyyaml>=6"]
+
+[project.scripts]
+dsh-agent = "dsh_agent_kit.cli:main"
+
+[tool.setuptools]
+packages = ["dsh_agent_kit", "dsh_agent_kit.tools", "dsh_agent_kit.runtime", "dsh_agent_kit.adapters"]
+
+[tool.setuptools.package-data]
+dsh_agent_kit = ["prompts/*.md", "prompts/subagents/*.md", "tools/*.json"]

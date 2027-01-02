@@ -1,0 +1,6 @@
+id: naiwa-crew
+name: 奶娃搬砖队
+description: 按规范施工的编码模式：先读后改、最小改动、改完必验、风险先问。
+order: 10
+persona: persona.md
+plugins: plugins.yml

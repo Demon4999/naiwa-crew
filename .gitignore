@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+.env.*
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+.tmp/
+# 与本项目无关的临时解压目录（里面是别的项目的代码，不应上传）
+to/

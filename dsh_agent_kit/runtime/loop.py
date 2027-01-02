@@ -137,8 +137,16 @@ class Agent:
                 emit(note)
                 return (last_text or "") + note
 
-            prepared = trim_messages(messages, self.context_budget, threshold=self.cfg.context_threshold,
-                                     summarize=self.cfg.context_summary)
+            prepared = trim_messages(
+                messages,
+                self.context_budget,
+                threshold=self.cfg.context_threshold,
+                target=self.cfg.context_target,
+                summarize=self.cfg.context_summary,
+            )
+            if prepared is not messages:
+                messages[:] = prepared
+            prepared = messages
             reply = self.client.complete(
                 sanitize_outgoing(prepared),
                 tool_defs,

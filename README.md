@@ -151,7 +151,8 @@ tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encodin
 | `DSH_AUTO_APPROVE` | `false` | 关闭风险操作确认（仅限一次性脚本） |
 | `DSH_STREAM_USAGE` | `true` | 流式请求附带 `stream_options.include_usage`；端点不兼容时可设为 `false`，此时预算按内容粗估 |
 | `DSH_PROJECT_MEMORY` | 空 | 可选的项目短摘要，最多注入 2000 字符，不保存完整聊天历史 |
-| `DSH_CONTEXT_THRESHOLD` | `0.85` | 上下文软预算比例，达到后优先缩略工具结果并保留最近完整调用组 |
+| `DSH_CONTEXT_THRESHOLD` | `0.8` | 上下文占用达到该比例即触发压缩，运行中的每一步都会检查 |
+| `DSH_CONTEXT_TARGET` | `0.6` | 触发压缩后的目标占用比例，低于阈值以留出后续工具输出空间 |
 | `DSH_CONTEXT_SUMMARY` | `true` | 是否在裁剪上下文时保留早期用户请求的短摘要 |
 | `DSH_CONTINUOUS` | `true` | Python 核心是否在当前任务内持续推进各阶段，完成、验证通过、预算用尽或需要用户拍板时停止 |
 
@@ -160,7 +161,8 @@ tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encodin
 - 关掉思考模式时（`deepseek-chat`）不返回 `reasoning_content`；开启时会返回，本包**不把它回灌**进上下文，避免上游 400。
 - 不使用 `cache_control`、`thinking.budget`、`tool_choice: {"type":"tool"}` 等某一家私有字段。
 - 不发送 `parallel_tool_calls`：依赖模型自主决定一次吐几个 `tool_calls`，循环层按序执行并逐条回填。
-- 上下文按 `token_budget` 粗估裁剪：工具结果先缩略；丢弃时按“assistant 的 `tool_calls` + 它的全部 `tool` 结果”整组处理，不会留下孤立工具结果或丢失调用声明。
+- 上下文按 `token_budget` 粗估裁剪：占用达到 `DSH_CONTEXT_THRESHOLD`（默认 80%）时在工具循环中立即压缩到 `DSH_CONTEXT_TARGET`（默认 60%），并同步写回运行中的消息历史；工具结果先缩略，丢弃时按“assistant 的 `tool_calls` + 它的全部 `tool` 结果”整组处理，不会留下孤立工具结果或丢失调用声明。
+- DSH 模式在 `presets/naiwa-crew/plugins.yml` 中显式开启 `compaction-basic.auto: true`：上下文到 80% 时在步骤之间自动压缩，允许重试，运行中同样生效。
 - 流式响应会读取末尾 `usage` 分片（即使它的 `choices` 为空）；端点不支持流式 usage 时可关闭 `DSH_STREAM_USAGE`，预算按请求与回复内容粗估，仍能停止。
 - `web_fetch` 只允许公网 `http/https`：每一跳都检查解析出的地址、拒绝内嵌用户名密码和私网/回环地址，最多 5 次重定向，并流式截断超大响应。
 - `read_file` / 列表 / 搜索访问工作目录之外会要求确认；`run_shell` 的自动放行白名单只覆盖只读/测试构建命令，含管道、重定向、命令替换、环境变量展开或越界路径时改为确认。

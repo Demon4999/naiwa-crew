@@ -153,7 +153,8 @@ class BundlePatchTest(unittest.TestCase):
         )
         basic = next(child for child in compaction["config"] if child["id"] == "compaction-basic")
         self.assertEqual(basic["config"]["thresholdRatio"], 0.8)
-        self.assertEqual(basic["config"]["compactionRetries"], 0)
+        self.assertIs(basic["config"]["auto"], True)
+        self.assertEqual(basic["config"]["compactionRetries"], 1)
         self.assertLess(basic["config"]["retainRatio"], basic["config"]["thresholdRatio"])
 
     def test_matches_shipped_standard_mode_when_dsh_is_available(self):

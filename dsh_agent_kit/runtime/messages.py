@@ -128,17 +128,24 @@ def _group_messages(messages: list[dict]) -> list[list[dict]]:
 
 
 def trim_messages(messages: list[dict], budget: int, keep_last: int = 6, *,
-                  threshold: float = 1.0, summarize: bool = True) -> list[dict]:
-    """按时间顺序保留系统消息和最近的完整组，必要时允许必保组超过软预算。"""
+                  threshold: float = 1.0, target: float | None = None,
+                  summarize: bool = True) -> list[dict]:
+    """按时间顺序保留系统消息和最近的完整组，必要时允许必保组超过软预算。
+
+    threshold 是触发压缩的占用比例；触发后压到 target（默认 0.75 * threshold），
+    避免只把上下文压回阈值边缘导致下一步立刻再次触发。
+    """
     if budget <= 0:
         return messages
-    target = max(1, int(budget * threshold)) if 0 < threshold <= 1 else budget
-    if estimate_messages_tokens(messages) <= target:
+    trigger = max(1, int(budget * threshold)) if 0 < threshold <= 1 else budget
+    if estimate_messages_tokens(messages) <= trigger:
         return messages
+    target_ratio = target if target is not None and 0 < target < threshold else threshold * 0.75
+    target_tokens = max(1, int(budget * target_ratio))
 
     head = [m for m in messages if m.get("role") == "system"]
     groups = _group_messages([m for m in messages if m.get("role") != "system"])
-    remaining = target - estimate_messages_tokens(head)
+    remaining = target_tokens - estimate_messages_tokens(head)
     limit = max(1, remaining // 8)
     count = 0
     split = len(groups)

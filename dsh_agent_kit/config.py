@@ -56,7 +56,8 @@ class Config:
     subagent_max_steps: int = 15
     continuous_mode: bool = field(default_factory=lambda: _env_bool('DSH_CONTINUOUS', True))
     project_memory: str = field(default_factory=lambda: (_env('DSH_PROJECT_MEMORY') or '')[:2000])
-    context_threshold: float = field(default_factory=lambda: _env_float('DSH_CONTEXT_THRESHOLD', 0.85))
+    context_threshold: float = field(default_factory=lambda: _env_float('DSH_CONTEXT_THRESHOLD', 0.8))
+    context_target: float = field(default_factory=lambda: _env_float('DSH_CONTEXT_TARGET', 0.6))
     context_summary: bool = field(default_factory=lambda: _env_bool('DSH_CONTEXT_SUMMARY', True))
 
     @classmethod

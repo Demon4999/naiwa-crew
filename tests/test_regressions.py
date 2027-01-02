@@ -233,6 +233,44 @@ class RuntimeRegressionTest(unittest.TestCase):
         self.assertEqual(result[-1], msgs[-1])
         self.assertEqual(len(msgs[3]['content']), 1200)
 
+    def test_trim_triggers_at_eighty_percent_and_reclaims_to_target(self):
+        from dsh_agent_kit.runtime.messages import estimate_messages_tokens
+
+        call = {'id': 'x', 'function': {'name': 'list_dir', 'arguments': '{}'}}
+        msgs = [system_message('s'), assistant_message('before'), assistant_message('', [call]),
+                tool_result_message('x', 'a' * 4000), assistant_message('last')]
+        self.assertIs(trim_messages(msgs, 1400, threshold=0.8, target=0.6), msgs)
+        result = trim_messages(msgs, 1000, threshold=0.8, target=0.6)
+        self.assertIsNot(result, msgs)
+        self.assertLess(estimate_messages_tokens(result), 800)
+        self.assertIn('缩略', result[3]['content'])
+
+    def test_agent_compacts_messages_mid_turn(self):
+        from dsh_agent_kit.runtime.messages import estimate_messages_tokens
+
+        class MidTurnClient:
+            def __init__(self):
+                self.sent = []
+
+            def complete(self, messages, tools=None, *, stream=False, on_text=None):
+                self.sent.append(json.loads(json.dumps(messages)))
+                if len(self.sent) == 1:
+                    return {'tool_calls': [{'id': 'c1', 'type': 'function',
+                                            'function': {'name': 'list_dir', 'arguments': '{}'}}]}
+                return {'content': 'done'}
+
+        client = MidTurnClient()
+        agent = Agent(Config(context_threshold=0.8, context_target=0.6), client=client,
+                      context_budget=400, on_text=lambda _s: None)
+        agent._system_prompt = lambda _names: 'sys'
+        with mock.patch('dsh_agent_kit.runtime.loop.dispatch', return_value='x' * 4000):
+            answer = agent.run('go')
+        self.assertEqual(answer, 'done')
+        self.assertEqual(len(client.sent), 2)
+        self.assertIn('缩略', client.sent[1][-1]['content'])
+        self.assertLess(estimate_messages_tokens(client.sent[1]), 320)
+        self.assertNotIn('x' * 4000, json.dumps(agent.history, ensure_ascii=False))
+
 
 class TrimRegressionTest(unittest.TestCase):
     def test_tool_call_and_all_results_are_kept_together(self):

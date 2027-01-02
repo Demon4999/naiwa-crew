@@ -170,6 +170,50 @@
   {
     "type": "function",
     "function": {
+      "name": "ask_user_question",
+      "description": "打开问答面板询问用户。遇到偏好、范围、授权或多个合理方案时使用。一次可提出多个问题，选项可单选或多选，面板自带其他输入；推荐项只在有证据时把 label 末尾写成（推荐）。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "description": "一次最多 4 个相互独立的问题",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "header": { "type": "string" },
+                "question": { "type": "string" },
+                "options": {
+                  "type": "array",
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": { "type": "string" },
+                      "description": { "type": "string" }
+                    },
+                    "required": ["label"],
+                    "additionalProperties": false
+                  }
+                },
+                "multi_select": { "type": "boolean" }
+              },
+              "required": ["id", "question"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["questions"],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "web_fetch",
       "description": "抓取一个网页并把 HTML 转成可读文本。只用于用户给出的链接或明确需要查阅的公开文档地址，不要凭猜测构造 URL。",
       "parameters": {

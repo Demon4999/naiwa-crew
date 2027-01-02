@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import html
+import json
 import ipaddress
 import os
 import re
@@ -35,6 +36,7 @@ class ToolContext:
     todo: list[dict] = field(default_factory=list)
     read_paths: set[str] = field(default_factory=set)
     delegate: object | None = None  # callable(role, task, max_steps) -> str
+    ask_user: object | None = None  # callable(questions) -> dict
 
     def resolve(self, raw: str | None) -> Path:
         if not raw:
@@ -252,6 +254,30 @@ def delegate(ctx: ToolContext, role: str, task: str, max_steps: int = 15) -> str
     return ctx.delegate(role, task, max_steps)
 
 
+def ask_user_question(ctx: ToolContext, questions: list[dict]) -> str:
+    if not questions:
+        return "错误：至少需要一个问题。"
+    if len(questions) > 4:
+        return "错误：一次最多提出 4 个问题，请合并或分批。"
+    normalized = []
+    for item in questions:
+        if not isinstance(item, dict) or not item.get("id") or not item.get("question"):
+            return "错误：每个问题必须有非空 id 和 question。"
+        options = item.get("options") or []
+        if len(options) > 4:
+            return "错误：每个问题最多 4 个选项。"
+        normalized.append({
+            "id": str(item["id"]),
+            "question": str(item["question"]),
+            **({"header": str(item["header"])} if item.get("header") else {}),
+            **({"options": options} if options else {}),
+            "multi_select": bool(item.get("multi_select", False)),
+        })
+    if ctx.ask_user is None:
+        return json.dumps({"questions": normalized, "note": "当前运行环境没有问答 UI，请把这些问题交给用户。"}, ensure_ascii=False)
+    return json.dumps(ctx.ask_user(normalized), ensure_ascii=False)
+
+
 def web_fetch(ctx: ToolContext, url: str, max_chars: int = 20_000) -> str:
     """抓取公网 http/https 页面；逐跳校验地址，并限制响应体积。"""
     if not isinstance(url, str):
@@ -368,7 +394,8 @@ HANDLERS = {
     "run_shell": run_shell,
     "update_todo": update_todo,
     "delegate": delegate,
+    "ask_user_question": ask_user_question,
     "web_fetch": web_fetch,
 }
 
-READONLY_TOOLS = {"read_file", "list_dir", "glob_files", "grep_text", "web_fetch"}
+READONLY_TOOLS = {"read_file", "list_dir", "glob_files", "grep_text", "web_fetch", "ask_user_question"}

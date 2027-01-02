@@ -54,6 +54,7 @@ class Config:
     stream: bool = False
     stream_usage: bool = True  # 流式请求是否带 stream_options.include_usage
     subagent_max_steps: int = 15
+    continuous_mode: bool = field(default_factory=lambda: _env_bool('DSH_CONTINUOUS', True))
     project_memory: str = field(default_factory=lambda: (_env('DSH_PROJECT_MEMORY') or '')[:2000])
     context_threshold: float = field(default_factory=lambda: _env_float('DSH_CONTEXT_THRESHOLD', 0.85))
     context_summary: bool = field(default_factory=lambda: _env_bool('DSH_CONTEXT_SUMMARY', True))
@@ -73,6 +74,7 @@ class Config:
             stream=_env_bool("DSH_STREAM", False),
             stream_usage=_env_bool("DSH_STREAM_USAGE", True),
             subagent_max_steps=_env_int("DSH_SUBAGENT_MAX_STEPS", 15),
+            continuous_mode=_env_bool("DSH_CONTINUOUS", True),
         )
         if _env("DSH_WORKDIR"):
             cfg.workdir = Path(_env("DSH_WORKDIR"))

@@ -33,7 +33,7 @@ from dsh_agent_kit.tools.handlers import ToolContext
 class SchemaTest(unittest.TestCase):
     def test_shape(self):
         schemas = load_schemas()
-        self.assertEqual(len(schemas), 10)
+        self.assertEqual(len(schemas), 11)
         names = [s["function"]["name"] for s in schemas]
         self.assertEqual(len(names), len(set(names)))
         for item in schemas:
@@ -87,6 +87,17 @@ class HandlerTest(unittest.TestCase):
     def test_todo(self):
         out = dispatch("update_todo", {"items": [{"id": "t1", "content": "读代码", "status": "done"}]}, self.ctx)
         self.assertIn("1/1", out)
+
+    def test_question_panel_payload_is_bounded_and_structured(self):
+        out = dispatch(
+            "ask_user_question",
+            {"questions": [{"id": "style", "question": "选择风格", "options": [{"label": "简洁（推荐）"}], "multi_select": False}]},
+            self.ctx,
+        )
+        payload = json.loads(out)
+        self.assertEqual(payload["questions"][0]["id"], "style")
+        self.assertEqual(payload["questions"][0]["options"][0]["label"], "简洁（推荐）")
+        self.assertIn("问答 UI", payload["note"])
 
 
 class MessageTest(unittest.TestCase):
@@ -144,7 +155,7 @@ class AdapterTest(unittest.TestCase):
         cfg = Config(base_url="http://localhost:11434/v1", model="qwen", api_key="k")
         payload = openai_compat.build_payload(cfg, [{"role": "user", "content": "hi"}], load_schemas(), stream=True)
         self.assertTrue(payload["stream"])
-        self.assertEqual(len(payload["tools"]), 10)
+        self.assertEqual(len(payload["tools"]), 11)
 
 
 class PromptTest(unittest.TestCase):

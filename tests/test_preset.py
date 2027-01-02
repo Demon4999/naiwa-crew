@@ -93,6 +93,7 @@ class BundlePatchTest(unittest.TestCase):
         self.assertIn("tool-web", ids)
         self.assertIn("planning", ids)
         self.assertIn("compaction", ids)
+        self.assertIn("tool-ask-user", ids)
 
     def test_no_legacy_or_missing_plugin_packages(self):
         plugins = self.doc[0]["insert"][0]["config"]["plugins"]

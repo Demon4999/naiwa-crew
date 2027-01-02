@@ -45,7 +45,9 @@ pnpm add "link:/path/to/naiwa-crew"
 ### 这个模式包含什么
 
 - 人格提示词来自本仓库原创的 `presets/naiwa-crew/persona.md`，通过 `@deepseek-ai/dsh-persona` 的 `prefix` 字段注入
-- 标准工具链：文件读写与搜索、PowerShell / Bash（按系统自动启用）、任务清单、子智能体（spawn / fork）、提问、网页搜索与抓取、技能、目标、计划模式、上下文压缩
+- 标准工具链：文件读写与搜索、PowerShell / Bash（按系统自动启用）、任务清单、子智能体（spawn / fork）、问答面板、网页搜索与抓取、技能、目标、计划模式、上下文压缩
+- `ask_user_question` 直接使用 DSH 原生问答面板。一次可提交多个问题，每题支持单选、多选和自定义输入，返回 `answers[].selected` 与可选的 `answers[].custom`。推荐项没有独立布尔字段，只有在有证据时把选项 label 写成 `方案 A（推荐）`，面板会显示推荐标记。
+- 默认持续施工当前任务，按理解、计划、执行、验证、修复、交付连续推进。持续不是无限循环，完成目标、验证通过、预算用尽或需要用户拍板时停止。
 - `project_scan` 读取技术栈、清单和顶层目录，`code_outline` 返回声明与行号。`read_symbol(path, name, max_lines)` 按大纲、缩进和括号估算 Python/JS/TS 代码范围，支持 `Class.method`，默认 120 行，最多 400 行，返回 `start_line`、`end_line`、`symbol`、`content` 和截断标记。复杂语法请按行核对。
 - `task_triage(task)` 按关键词给出等级、依据和建议。S 涉及高风险操作，A 跨模块，B 功能开发，C 局部修改，D 问答或只读。分级不授权操作，默认不启动子智能体。`subagent-model-pool` 按 role 定制模型和身份，本预设只约定任务边界、只读 explore/plan 和限授权范围的 worker。
 - `project_memory` 按需只读项目根目录（会话 cwd）下用户创建的 `.dsh-project-memory.json`。缺失时摘要为空，仅取 `stack`、`commands`、`rules`、`decisions`、`notes`，合计最多 2000 字符。仅在用户明确要求时通过普通 `write`/`edit` 更新，不保存完整聊天历史。
@@ -96,7 +98,7 @@ python -m dsh_agent_kit "把 src/utils.py 里重复的日期解析抽成一个�
 | 层 | 位置 | 作用 |
 | --- | --- | --- |
 | 提示层 | `dsh_agent_kit/prompts/` | 主系统提示 + 三个子角色（检索/规划/执行） |
-| 工具层 | `dsh_agent_kit/tools/` | 10 个工具的 JSON Schema（`schemas.json`）+ 本地执行器 |
+| 工具层 | `dsh_agent_kit/tools/` | 11 个工具的 JSON Schema（`schemas.json`）+ 本地执行器 |
 | 运行时 | `dsh_agent_kit/runtime/` | 消息规范化、工具调用循环、风险确认、上下文裁剪 |
 | 适配层 | `dsh_agent_kit/adapters/` | 把内部请求折算成 DeepSeek / 通用 OpenAI 两种形态 |
 
@@ -151,6 +153,7 @@ tools = json.loads((root / "dsh_agent_kit/tools/schemas.json").read_text(encodin
 | `DSH_PROJECT_MEMORY` | 空 | 可选的项目短摘要，最多注入 2000 字符，不保存完整聊天历史 |
 | `DSH_CONTEXT_THRESHOLD` | `0.85` | 上下文软预算比例，达到后优先缩略工具结果并保留最近完整调用组 |
 | `DSH_CONTEXT_SUMMARY` | `true` | 是否在裁剪上下文时保留早期用户请求的短摘要 |
+| `DSH_CONTINUOUS` | `true` | Python 核心是否在当前任务内持续推进各阶段，完成、验证通过、预算用尽或需要用户拍板时停止 |
 
 ### 兼容性备注
 
